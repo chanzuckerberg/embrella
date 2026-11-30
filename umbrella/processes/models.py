@@ -394,6 +394,33 @@ class ProcRun(models.Model):
         return "%s-%s" % (self.proc_plan, self.name)
 
 
+class LinkRole(models.TextChoices):
+    """What `linked_run` is to `run`."""
+
+    INPUT = "input", "Input"
+    OUTPUT = "output", "Output"
+
+
+class ProcRunLink(models.Model):
+    """
+    One run read or produced another, e.g. cdpp run007 used aretomo3 run001 and produced isonet2 run004.
+
+    Instance-level, unlike PipeJoint (plan template). A reused tree run is linked
+    to every cdpp run that produced it.
+    """
+
+    run = models.ForeignKey(ProcRun, on_delete=models.CASCADE, related_name="links")
+    linked_run = models.ForeignKey(ProcRun, on_delete=models.CASCADE, related_name="linked_by")
+    role = models.CharField(max_length=16, choices=LinkRole.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [["run", "linked_run", "role"]]
+
+    def __str__(self):
+        return f"{self.run} {self.role} {self.linked_run}"
+
+
 class RunPipeData(models.Model):
     """
     Output data path record of the processing run
