@@ -117,7 +117,7 @@ export const GridDetailDialog: React.FC<GridDetailDialogProps> = ({ open, onClos
           color_display: '',
           position_in_cane: 0,
           max_boxes: slotsData.slots?.length ?? 12,
-          user_id: 0,
+          user: 0,
           user_name: '',
           cane: 0,
         } as PuckList)
@@ -279,7 +279,6 @@ export const GridDetailDialog: React.FC<GridDetailDialogProps> = ({ open, onClos
             onClose={() => form.setMoveGridDialogOpen(false)}
             currentPuck={puckForSvg}
             currentSlot={location.position_in_puck}
-            currentPosition={location.position_in_box}
             gridDetails={gridDetails}
             gridId={gridId}
             onSuccess={handleMoveGridSuccess}

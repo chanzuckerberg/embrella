@@ -16,13 +16,14 @@ from depositions.services.dataprep_config import (
     dataprep_config_yaml,
     dataset_is_ready,
     is_defining_dataset,
+    require_annotated_positions,
     resolve_sync_destination,
 )
 from depositions.services.dataset_metadata import build_dataset_metadata, build_deposition_metadata
 from depositions.services.exceptions import SubmissionValidationError
 from depositions.services.launch import LaunchError, cancel_deposition_job, launch_deposition_job
 from depositions.services.metadata_requirements import deposition_metadata_issues, metadata_issues
-from depositions.services.submission import PREP_ACTIVE, PUSH_ACTIVE, apply_status, on_push_complete, start_push
+from depositions.services.submission import PREP_ACTIVE, PUSH_ACTIVE, on_push_complete, start_push, touch_dataset
 from depositions.services.subset import resolve_custom_positions
 from depositions.services.validation import require_validation
 
@@ -58,9 +59,17 @@ def submit_dataset_prep(dataset):
         raise SubmissionValidationError("Reserve deposition_id and dataset_id before submitting.")
     db = dataset._state.db
     cluster_id = deposition_cluster_id()
-    # Resolve a typed cluster-CSV subset over SFTP before the lock, after the readiness gate.
+    # Resolve before the lock so the HTTP/SFTP reads aren't held under it.
+    annotated_positions = None
     custom_positions = None
-    if dataset.tomogram_subset_mode == "custom":
+    if dataset.tomogram_subset_mode == "annotated":
+        if not dataset_is_ready(dataset):
+            raise SubmissionValidationError(NOT_READY)
+        annotated_positions = {
+            s.msi_session.name: require_annotated_positions(s, dataset)
+            for s in dataset.sessions.select_related("msi_session")
+        }
+    elif dataset.tomogram_subset_mode == "custom":
         if not dataset_is_ready(dataset):
             raise SubmissionValidationError(NOT_READY)
         custom_positions = {
@@ -99,6 +108,7 @@ def submit_dataset_prep(dataset):
             dataset,
             output_dir=output_dir,
             sync_destination=resolve_sync_destination(cluster=cluster_id),
+            annotated_positions=annotated_positions,
             custom_positions=custom_positions,
         )
         job, _ = DatasetJob.objects.using(db).get_or_create(dataset=dataset)
@@ -125,7 +135,7 @@ def submit_dataset_prep(dataset):
             job.refresh_from_db()
             raise SubmissionValidationError(f"Dataset is already {job.state}; it can't be submitted again.")
         job.refresh_from_db()
-        apply_status(job)
+        touch_dataset(job)
 
     slurm_job_id = None
     try:
@@ -146,7 +156,7 @@ def submit_dataset_prep(dataset):
         recorded = (
             DatasetJob.objects.using(db)
             .filter(pk=job.pk, state="prep_submitted", prep_slurm_job_id="")
-            .update(prep_slurm_job_id=slurm_job_id, staged_at=timezone.now(), cluster_id=cluster_id)
+            .update(prep_slurm_job_id=slurm_job_id, cluster_id=cluster_id)
         )
         if not recorded:
             raise LaunchError("Lost the prep claim before the SLURM id could be recorded.")
@@ -162,11 +172,14 @@ def submit_dataset_prep(dataset):
                     "Couldn't cancel orphaned prep job %s on %s; leaving row for operator.", slurm_job_id, cluster_id
                 )
                 raise
-        DatasetJob.objects.using(db).filter(pk=job.pk, state="prep_submitted").update(
-            state="failed", error_message="Failed to submit the prep job.", completed_at=timezone.now()
+        failed = (
+            DatasetJob.objects.using(db)
+            .filter(pk=job.pk, state="prep_submitted")
+            .update(state="failed", error_message="Failed to submit the prep job.", completed_at=timezone.now())
         )
         job.refresh_from_db()
-        apply_status(job)
+        if failed:
+            touch_dataset(job)
         raise
 
     job.refresh_from_db()

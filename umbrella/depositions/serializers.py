@@ -338,12 +338,13 @@ class DatasetSerializer(serializers.ModelSerializer):
     job = DatasetJobSerializer(read_only=True)
     preparation_sources = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
+    status = serializers.ReadOnlyField()  # derived from the job's state
 
     class Meta:
         model = Dataset
         fields = "__all__"
-        # dataset_id reserved; status/dates set by syncer/system.
-        read_only_fields = ["dataset_id", "status", "created_at", "updated_at"]
+        # dataset_id reserved; dates set by the system.
+        read_only_fields = ["dataset_id", "created_at", "updated_at"]
         extra_kwargs = {"assay_ontology_id": {"validators": [ASSAY_ONTOLOGY_VALIDATOR]}}
 
     def get_fields(self):
@@ -385,10 +386,10 @@ class DatasetSerializer(serializers.ModelSerializer):
             seen.add(grid.pk)
             specimen = grid.specimen
             samples = list(specimen.samples.all()) if specimen else []
-            # A "default grid" is a placeholder for a session with no real grid in the DB (matches
-            # is_default in cryo_grids.api.views). Its freezing values are defaults, not measured, so
-            # skip them and show one clean note instead of echoing the raw DB text.
-            is_default_grid = "default grid" in (grid.name or "").lower()
+            # The placeholder grid stands in for a session with no real grid in the DB. Its freezing
+            # values are defaults, not measured, so skip them and show one clean note instead of
+            # echoing the raw DB text.
+            is_default_grid = grid.is_placeholder
             if is_default_grid:
                 grid_notes = ["Default grid - no grid information recorded for this session."]
             else:
@@ -533,6 +534,7 @@ class SubmissionDatasetSerializer(serializers.ModelSerializer):
     session_names = serializers.SerializerMethodField()
     session_count = serializers.SerializerMethodField()
     type = serializers.SerializerMethodField()
+    status = serializers.ReadOnlyField()  # derived from the job's state
 
     class Meta:
         model = Dataset
