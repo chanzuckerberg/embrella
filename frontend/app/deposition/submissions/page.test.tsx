@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import {
   getInitialTableState,
@@ -107,18 +107,13 @@ describe('SubmissionsBrowser', () => {
     });
   });
 
-  it('pushes the debounced search into table state', () => {
-    jest.useFakeTimers();
-    try {
-      renderBrowser();
-      fireEvent.change(screen.getByPlaceholderText('Search datasets or depositions'), { target: { value: '102' } });
-      act(() => jest.advanceTimersByTime(300));
-      expect(dispatch).toHaveBeenCalledWith({
-        type: TableStateActionTypes.UpdateFilter,
-        payload: { categoryFilter: { category: 'search', value: ['102'] } },
-      });
-    } finally {
-      jest.useRealTimers();
-    }
+  it('applies the search on submit', () => {
+    renderBrowser();
+    fireEvent.change(screen.getByPlaceholderText('Search datasets or depositions'), { target: { value: '102' } });
+    fireEvent.click(screen.getByLabelText('search-button'));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: TableStateActionTypes.UpdateFilter,
+      payload: { categoryFilter: { category: 'search', value: ['102'] } },
+    });
   });
 });

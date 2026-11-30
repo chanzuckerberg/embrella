@@ -1,20 +1,17 @@
 'use client';
 
-import { useContext, useEffect, useState } from 'react';
-import { Button, Icon } from '@czi-sds/components';
+import { useContext, useState } from 'react';
+import { Button, InputSearch } from '@czi-sds/components';
 import {
   Box,
   Checkbox,
   Container,
   FormControl,
   FormControlLabel,
-  IconButton,
-  InputAdornment,
   MenuItem,
   Select,
   Tab,
   Tabs,
-  TextField,
   Typography,
 } from '@mui/material';
 
@@ -26,7 +23,6 @@ import {
 } from '@app/common/components/TableStateProvider/TableStateProvider';
 import { API } from '@app/common/constants/api';
 
-import { useDebounced } from '../hooks/useDebounced';
 import { useSubmissionCounts } from '../hooks/useSubmissions';
 import type { Dataset, Deposition, DepositionFilterCategory } from '../types';
 import { FILTERS, SORT_OPTIONS, type FilterKey, type SortKey } from './constants';
@@ -87,15 +83,8 @@ export function SubmissionsBrowser() {
       payload: { sortBy: state.sortState, updaterOrValue: [SORT_TO_STATE[key]] },
     });
 
-  // Send the search to the table once typing pauses. Skip the first run so a bookmarked search isn't wiped.
-  const debouncedSearch = useDebounced(search.trim(), 300);
-  useEffect(() => {
-    if (debouncedSearch !== stateSearch) setFilter('search', debouncedSearch ? [debouncedSearch] : []);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-run when the debounced term changes
-  }, [debouncedSearch]);
-
   const tabCount = (key: FilterKey) => (key === 'all' ? counts.all : counts.by_status[key]);
-  const hasFilters = activeFilter !== 'all' || !!debouncedSearch || scope === 'mine';
+  const hasFilters = activeFilter !== 'all' || !!stateSearch || scope === 'mine';
 
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -162,27 +151,17 @@ export function SubmissionsBrowser() {
             label="Only Mine"
             sx={{ whiteSpace: 'nowrap', mr: 0 }}
           />
-          <TextField
-            size="small"
-            placeholder="Search datasets or depositions"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            sx={{ flex: 1, maxWidth: 400 }}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Icon sdsIcon="Search" sdsSize="s" color="gray" />
-                </InputAdornment>
-              ),
-              endAdornment: search ? (
-                <InputAdornment position="end">
-                  <IconButton size="small" aria-label="Clear search" onClick={() => setSearch('')}>
-                    <Icon sdsIcon="XMark" sdsSize="xs" color="gray" />
-                  </IconButton>
-                </InputAdornment>
-              ) : null,
-            }}
-          />
+          {/* Submit-on-Enter search, like the Reviews page; no live debounce. */}
+          <Box sx={{ flex: 1, maxWidth: 400 }}>
+            <InputSearch
+              id="search-submissions"
+              label="Search datasets or depositions"
+              placeholder="Search datasets or depositions"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              handleSubmit={(value) => setFilter('search', value.trim() ? [value.trim()] : [])}
+            />
+          </Box>
         </Box>
         <FormControl size="small" sx={{ minWidth: 220 }}>
           <Select

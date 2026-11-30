@@ -27,6 +27,8 @@ export const useFetchData = <D>(
 
   useEffect(() => {
     if (!shouldFetch || !relativeURL) return;
+    // Ignore a superseded request so a slow earlier response can't overwrite a newer one's data.
+    let stale = false;
 
     (async (): Promise<D> => {
       setDataState((d) => ({
@@ -41,14 +43,15 @@ export const useFetchData = <D>(
       throw new Error(`Received ${res.status} response`);
     })()
       .then((data) => {
-        setDataState({
-          data,
-          isSuccess: true,
-        });
+        if (!stale) setDataState({ data, isSuccess: true });
       })
       .catch((err) => {
-        console.error(err);
+        if (!stale) console.error(err);
       });
+
+    return () => {
+      stale = true;
+    };
   }, [requestURL, relativeURL, refetchTrigger, shouldFetch]);
 
   return { ...dataState, refetch };
