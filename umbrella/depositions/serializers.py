@@ -11,6 +11,7 @@ Save model — shallow-nested autosave per wizard step:
 from cryo_grids.models import Sample
 from django.db import transaction
 from django.db.models import prefetch_related_objects
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from .models import (
@@ -551,9 +552,7 @@ class SubmissionDatasetSerializer(serializers.ModelSerializer):
         return len(obj.sessions.all())
 
     def get_type(self, obj) -> str:
-        has_tomograms = any(
-            hasattr(s, "tiltseries_metadata") or s.tomogram_metadata.exists() for s in obj.sessions.all()
-        )
+        has_tomograms = any(hasattr(s, "tiltseries_metadata") or s.tomogram_metadata.all() for s in obj.sessions.all())
         has_annotations = any(a.is_selected for s in obj.sessions.all() for a in s.annotations.all())
         if has_annotations and not has_tomograms:
             return "Annotations only"
@@ -561,14 +560,22 @@ class SubmissionDatasetSerializer(serializers.ModelSerializer):
 
 
 class SubmissionDepositionSerializer(serializers.ModelSerializer):
-    """Deposition group for My Submissions list."""
+    """A deposition and its datasets, as one row in the list."""
 
-    datasets = SubmissionDatasetSerializer(many=True, read_only=True)
+    datasets = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
 
     class Meta:
         model = Deposition
         fields = ["id", "deposition_id", "title", "description", "updated_at", "datasets", "is_owner"]
+
+    @extend_schema_field(SubmissionDatasetSerializer(many=True))
+    def get_datasets(self, obj):
+        # The viewset's filtered, sorted datasets, or all of them if there's none.
+        rows = getattr(obj, "table_datasets", None)
+        if rows is None:
+            rows = obj.datasets.all()
+        return SubmissionDatasetSerializer(rows, many=True, context=self.context).data
 
     def get_is_owner(self, obj) -> bool:
         return _is_owner(self, obj)

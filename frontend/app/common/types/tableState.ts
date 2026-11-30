@@ -10,6 +10,7 @@ import { SessionOverviewData } from '@app/components/SessionBrowserView/types';
 import { StorageSessionData } from '@app/components/StorageExplorerView/types';
 import { TomogramData } from '@app/components/TomogramsView/types';
 import { Job } from '@app/processing/jobs/monitor/types';
+import { Deposition } from '@app/deposition/types';
 
 export type EntityDataTypes =
   | AnnotationData
@@ -23,7 +24,8 @@ export type EntityDataTypes =
   | ScreeningGridData
   | TomogramData
   | ReviewData
-  | Job;
+  | Job
+  | Deposition;
 
 /*
  * Type for a formatted API response

@@ -8,6 +8,7 @@ import { SessionOverviewData } from '@app/components/SessionBrowserView/types';
 import { StorageSessionData } from '@app/components/StorageExplorerView/types';
 import { TomogramData } from '@app/components/TomogramsView/types';
 import { Job } from '@app/processing/jobs/monitor/types';
+import { Deposition } from '@app/deposition/types';
 
 export type EntityAPIPrimaryAttributeToDataType = {
   annotations: AnnotationData;
@@ -20,6 +21,7 @@ export type EntityAPIPrimaryAttributeToDataType = {
   session: SessionOverviewData;
   specimen: StandardSampleData;
   storageSession: StorageSessionData;
+  deposition: Deposition;
 };
 
 export interface EntityLinkField {
