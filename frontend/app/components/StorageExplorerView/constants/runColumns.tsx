@@ -5,6 +5,7 @@ import { formatDate } from '@app/common/utils/format';
 
 import { StatusCell } from '../components/StatusCell';
 import { StorageRunRow } from '../types';
+import { formatRunLink } from '../utils/runLinks';
 import { statusLabel } from './statusLabels';
 
 /**
@@ -47,6 +48,23 @@ export const STORAGE_RUN_COLUMN_DEFS: ColumnDef<StorageRunRow>[] = [
     accessorFn: (run) => (run.lastModified ? formatDate(run.lastModified) : '-'),
     header: 'Last Modified',
     size: 120,
+  },
+  {
+    // Run names don't line up across a cdpp run and its trees, so say which go together.
+    id: 'links',
+    accessorFn: (run) => run.links.map(formatRunLink).join(', '),
+    cell: ({ row }) =>
+      row.original.links.length ? (
+        row.original.links.map((link) => (
+          <Typography key={formatRunLink(link)} variant="body2">
+            {formatRunLink(link)}
+          </Typography>
+        ))
+      ) : (
+        <Typography variant="body2">-</Typography>
+      ),
+    header: 'Linked',
+    size: 200,
   },
   {
     id: 'status',
