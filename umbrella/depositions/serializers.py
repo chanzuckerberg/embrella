@@ -331,6 +331,15 @@ class DatasetSampleSerializer(serializers.ModelSerializer):
 
 
 class DatasetSerializer(serializers.ModelSerializer):
+    # Relations read per response; the viewset prefetches them to keep query count flat.
+    response_prefetches = (
+        "funding",
+        "sessions__msi_session",
+        "sessions__tiltseries_metadata",
+        "sessions__tomogram_metadata",
+        "sessions__annotations__method_links",
+    )
+
     metadata_issues = serializers.SerializerMethodField()
     deposition_id = serializers.IntegerField(source="deposition.deposition_id", read_only=True)
     funding = DatasetFundingSerializer(many=True, required=False)
@@ -361,6 +370,11 @@ class DatasetSerializer(serializers.ModelSerializer):
             return dataset_metadata_issues(build_dataset_metadata(obj))
         except SubmissionValidationError as error:
             return [error.public_message]
+
+    def to_representation(self, instance):
+        # DRF clears prefetches after an update. Batch the fresh response rows before serializing.
+        prefetch_related_objects([instance], *self.response_prefetches)
+        return super().to_representation(instance)
 
     def validate_sessions(self, sessions):
         seen = set()
