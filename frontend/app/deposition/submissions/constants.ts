@@ -3,12 +3,12 @@ import type { DatasetStatus } from '../types';
 export type FilterKey = 'all' | DatasetStatus;
 
 export const COLS = [
-  { key: 'dataset', label: 'Dataset', width: '16%', align: 'left' as const },
-  { key: 'sessions', label: 'Imaging Session(s)', width: '24%', align: 'left' as const },
-  { key: 'type', label: 'Type', width: '20%', align: 'left' as const },
-  { key: 'status', label: 'Status', width: '12%', align: 'left' as const },
-  { key: 'updated', label: 'Updated', width: '12%', align: 'left' as const },
-  { key: 'actions', label: 'Actions', width: '16%', align: 'right' as const },
+  { key: 'dataset', label: 'Dataset', width: 144, align: 'left' as const },
+  { key: 'sessions', label: 'Imaging Session(s)', width: 216, align: 'left' as const },
+  { key: 'type', label: 'Type', width: 180, align: 'left' as const },
+  { key: 'status', label: 'Status', width: 108, align: 'left' as const },
+  { key: 'updated', label: 'Updated', width: 108, align: 'left' as const },
+  { key: 'actions', label: 'Actions', width: 144, align: 'right' as const },
 ];
 
 export const MAX_SESSION_NAMES = 2;

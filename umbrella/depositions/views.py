@@ -6,6 +6,8 @@ import os
 import time
 
 from django.db import transaction
+from django.db.models import CharField, Count, OuterRef, Prefetch, Q, Subquery, Value
+from django.db.models.functions import Cast, Concat
 from django.http import HttpResponse
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema, extend_schema_view
@@ -14,9 +16,11 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from stores.models import Cluster, resolve_review_path
+from umbrella.table_api import EntityTablePagination, TableQueryFilter, parse_table_query
 
 from .models import (
     Dataset,
+    DatasetJob,
     Deposition,
     DepositionSession,
     TiltseriesMetadata,
@@ -156,6 +160,7 @@ class DepositionViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
     def list(self, request, *args, **kwargs):
         # Lean list rows; prefetch sessions/annotations to avoid N+1.
         queryset = self.filter_queryset(self.get_queryset()).prefetch_related(
+            "datasets__job",  # Dataset.status derives from it
             "datasets__sessions__msi_session",
             "datasets__sessions__annotations",
             "datasets__sessions__tiltseries_metadata",
@@ -163,6 +168,113 @@ class DepositionViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         )
         serializer = SubmissionDepositionSerializer(queryset, many=True, context=self.get_serializer_context())
         return Response({"submissions": serializer.data, "total_count": queryset.count()})
+
+
+_DATASET_ROW_PREFETCHES = (
+    "sessions__msi_session",
+    "sessions__annotations",
+    "sessions__tiltseries_metadata",
+    "sessions__tomogram_metadata",
+)
+SUBMISSION_STATUSES = sorted(set(DatasetJob.DATASET_STATUS.values()))
+# IDs are shown as "cdp-123" / "ds-45" but stored as bare numbers, so search the displayed form.
+_DEP_ID_TEXT = Concat(Value("cdp-"), Cast("deposition__deposition_id", output_field=CharField()))
+_DS_ID_TEXT = Concat(Value("ds-"), Cast("dataset_id", output_field=CharField()))
+# Which dataset field each sort option uses; asc/desc comes from the table.
+_SORT_FIELD = {"updated": "updated_at", "datasetId": "dataset_id"}
+
+
+def _status_q(statuses):
+    """A dataset with no job yet counts as a draft."""
+    states = [state for state, status in DatasetJob.DATASET_STATUS.items() if status in statuses]
+    q = Q()
+    if states:
+        q |= Q(job__state__in=states)
+    if "draft" in statuses:
+        q |= Q(job__isnull=True)
+    return q
+
+
+def _search_q(terms):
+    """Match a dataset by its own fields or its deposition's. If the deposition matches, all its datasets show."""
+    q = Q()
+    for term in terms:
+        q &= (
+            Q(ds_id_text__icontains=term)
+            | Q(title__icontains=term)
+            | Q(sessions__msi_session__name__icontains=term)
+            | Q(dep_id_text__icontains=term)
+            | Q(deposition__title__icontains=term)
+        )
+    return q
+
+
+@extend_schema_view(
+    list=extend_schema(
+        summary="List submissions (depositions with nested datasets)",
+        description="Paginated My Submissions table: one row per deposition with its datasets under `datasets`.",
+    ),
+)
+class SubmissionsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
+    """Submissions list: one row per deposition, with its datasets inside."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = SubmissionDepositionSerializer
+    pagination_class = EntityTablePagination
+    filter_backends = [TableQueryFilter]
+
+    # Filtering happens in get_queryset; the filter backend only handles ordering.
+    table_sort_fields = dict.fromkeys(_SORT_FIELD, "group_sort")
+    table_default_sort = ("updated", False)  # most recently updated first
+
+    def _scoped(self):
+        qs = Deposition.objects.all()
+        # "Only Mine" comes in through the q param like any other filter.
+        if "mine" in parse_table_query(self.request).filters.get("scope", []):
+            qs = qs.filter(submitter_user=self.request.user)
+        return qs
+
+    def get_queryset(self):
+        table_query = parse_table_query(self.request)
+        visible = Dataset.objects.filter(deposition__in=self._scoped()).annotate(
+            ds_id_text=_DS_ID_TEXT, dep_id_text=_DEP_ID_TEXT
+        )
+        if table_query.filters.get("status"):
+            visible = visible.filter(_status_q(table_query.filters["status"]))
+        if table_query.search:
+            visible = visible.filter(_search_q(table_query.search)).distinct()
+
+        # A deposition sorts by its first matching dataset; datasets inside use the same order.
+        field = _SORT_FIELD.get(table_query.sort, "updated_at")
+        asc = table_query.asc if table_query.asc is not None else False
+        order = field if asc else f"-{field}"
+        rows = visible.select_related("job").prefetch_related(*_DATASET_ROW_PREFETCHES).order_by(order, "-id")
+        group_sort = Subquery(visible.filter(deposition=OuterRef("pk")).order_by(order).values(field)[:1])
+        return (
+            self._scoped()
+            .filter(pk__in=visible.values("deposition_id"))  # only depositions with a visible dataset
+            .prefetch_related(Prefetch("datasets", queryset=rows, to_attr="table_datasets"))
+            .annotate(group_sort=group_sort)
+        )
+
+    @extend_schema(
+        summary="Submissions status counts",
+        description="Status totals for the headline and tabs. Ignores search and the active tab; `scope=mine` narrows them.",
+    )
+    @action(detail=False, methods=["get"])
+    def counts(self, request):
+        """Status counts for the headline and tabs. Ignores search and the active tab."""
+        by_status = dict.fromkeys(SUBMISSION_STATUSES, 0)
+        rows = Dataset.objects.filter(deposition__in=self._scoped()).values("job__state").annotate(n=Count("id"))
+        for row in rows:
+            by_status[DatasetJob.DATASET_STATUS.get(row["job__state"], "draft")] += row["n"]  # no job -> draft
+        return Response(
+            {
+                "all": sum(by_status.values()),
+                "by_status": by_status,
+                "deposition_count": self._scoped().filter(datasets__isnull=False).distinct().count(),
+            }
+        )
 
 
 @extend_schema_view(

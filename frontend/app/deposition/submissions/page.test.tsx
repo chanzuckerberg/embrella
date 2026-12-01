@@ -1,33 +1,27 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import SubmissionsPage from './page';
-import { useSubmissions } from '../hooks/useSubmissions';
+import {
+  getInitialTableState,
+  TableDispatchContext,
+  TableStateActionTypes,
+  TableStateContext,
+  type TableState,
+} from '@app/common/components/TableStateProvider/TableStateProvider';
+import { useFetchTableData } from '@app/common/hooks/useFetchTableData/useFetchTableData';
 
-jest.mock('../hooks/useSubmissions', () => ({ useSubmissions: jest.fn() }));
-const mockUseSubmissions = useSubmissions as jest.Mock;
+import { SubmissionsBrowser } from './SubmissionsBrowser';
+import { useSubmissionCounts } from '../hooks/useSubmissions';
+
+jest.mock('../hooks/useSubmissions', () => ({ useSubmissionCounts: jest.fn() }));
+jest.mock('@app/common/hooks/useFetchTableData/useFetchTableData', () => ({ useFetchTableData: jest.fn() }));
+
+const mockFetch = useFetchTableData as jest.Mock;
+const mockCounts = useSubmissionCounts as jest.Mock;
 
 const DATASETS = [
-  {
-    id: 1,
-    dataset_id: 100,
-    title: 'A',
-    status: 'pushed',
-    type: 'Dataset',
-    session_names: [],
-    session_count: 0,
-    updated_at: '2026-07-01T00:00:00Z',
-  },
-  {
-    id: 2,
-    dataset_id: 101,
-    title: 'B',
-    status: 'pushed',
-    type: 'Dataset',
-    session_names: ['s1'],
-    session_count: 1,
-    updated_at: '2026-07-01T00:00:00Z',
-  },
+  { id: 1, dataset_id: 100, title: 'A', status: 'pushed', type: 'Dataset', session_names: [], session_count: 0 },
+  { id: 2, dataset_id: 101, title: 'B', status: 'pushed', type: 'Dataset', session_names: ['s1'], session_count: 1 },
   {
     id: 3,
     dataset_id: 102,
@@ -36,113 +30,90 @@ const DATASETS = [
     type: 'Annotations only',
     session_names: ['s2'],
     session_count: 1,
-    updated_at: '2026-07-01T00:00:00Z',
   },
 ];
-const SUBMISSIONS = [{ id: 1, deposition_id: 10001, title: 'Test dep', datasets: DATASETS }];
+const DEP = { id: 1, deposition_id: 10001, title: 'Test dep', is_owner: true, datasets: DATASETS };
 
-const ORDER_DATASETS = [
-  {
-    id: 1,
-    dataset_id: 100,
-    title: 'Alpha',
-    status: 'pushed',
-    type: 'Dataset',
-    session_names: [],
-    session_count: 0,
-    updated_at: '2026-07-01T00:00:00Z',
-  },
-  {
-    id: 2,
-    dataset_id: 102,
-    title: 'Gamma',
-    status: 'draft',
-    type: 'Dataset',
-    session_names: [],
-    session_count: 0,
-    updated_at: '2026-07-05T00:00:00Z',
-  },
-  {
-    id: 3,
-    dataset_id: 101,
-    title: 'Beta',
-    status: 'pushed',
-    type: 'Dataset',
-    session_names: [],
-    session_count: 0,
-    updated_at: '2026-07-03T00:00:00Z',
-  },
-];
-const ORDER_SUBMISSIONS = [{ id: 1, deposition_id: 10001, title: 'Test dep', datasets: ORDER_DATASETS }];
+const tableData = (entities: unknown[] = [DEP]) => ({
+  entities,
+  pagination: { page: 1, pageSize: 10, totalPages: 1, totalResults: entities.length },
+  sortBy: { sort: 'updated', asc: false },
+  refetch: jest.fn(),
+});
 
-const dsLabels = () => screen.getAllByText(/^ds-\d+$/).map((el) => el.textContent);
+const counts = (over = {}) => ({
+  data: { all: 3, by_status: { draft: 1, syncing: 0, pushed: 2, failed: 0 }, deposition_count: 1, ...over },
+});
 
-describe('SubmissionsPage', () => {
-  it('shows the empty state when there are no submissions', () => {
-    mockUseSubmissions.mockReturnValue({ data: { submissions: [], total_count: 0 }, isPending: false, isError: false });
-    render(<SubmissionsPage />);
+const dispatch = jest.fn();
+function renderBrowser(state: TableState = getInitialTableState()) {
+  return render(
+    <TableDispatchContext.Provider value={dispatch}>
+      <TableStateContext.Provider value={state}>
+        <SubmissionsBrowser />
+      </TableStateContext.Provider>
+    </TableDispatchContext.Provider>
+  );
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockCounts.mockReturnValue(counts());
+  mockFetch.mockReturnValue(tableData());
+});
+
+describe('SubmissionsBrowser', () => {
+  it('renders the band, datasets, headline, and per-row + add-dataset actions', () => {
+    renderBrowser();
+    expect(screen.getByText(/Deposition cdp-10001/)).toBeInTheDocument();
+    expect(screen.getByText('Annotations only')).toBeInTheDocument();
+    expect(screen.getByText(/3 datasets across 1 deposition/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add dataset' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Resume' })).toBeInTheDocument(); // owner draft
+    expect(screen.getAllByRole('link', { name: 'View' }).length).toBeGreaterThan(0);
+  });
+
+  it('shows the empty state when the deposition has no rows and no filter is active', () => {
+    mockFetch.mockReturnValue(tableData([]));
+    renderBrowser();
     expect(screen.getByText('No submissions yet.')).toBeInTheDocument();
   });
 
-  it('shows a loader while pending', () => {
-    mockUseSubmissions.mockReturnValue({ data: undefined, isPending: true, isError: false });
-    render(<SubmissionsPage />);
-    expect(screen.getByRole('progressbar')).toBeInTheDocument();
-  });
-
-  it('shows an error message on failure', () => {
-    mockUseSubmissions.mockReturnValue({ data: undefined, isPending: false, isError: true });
-    render(<SubmissionsPage />);
-    expect(screen.getByText(/Failed to load submissions/i)).toBeInTheDocument();
-  });
-
-  it('renders each dataset type and the deposition group', () => {
-    mockUseSubmissions.mockReturnValue({
-      data: { submissions: SUBMISSIONS, total_count: 1 },
-      isPending: false,
-      isError: false,
+  it('dispatches the status filter when a tab is clicked', () => {
+    renderBrowser();
+    fireEvent.click(screen.getByRole('tab', { name: /Upload complete/ }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: TableStateActionTypes.UpdateFilter,
+      payload: { categoryFilter: { category: 'status', value: ['pushed'] } },
     });
-    render(<SubmissionsPage />);
-    expect(screen.getByText('Annotations only')).toBeInTheDocument();
-    // Column header and two dataset type chips.
-    expect(screen.getAllByText('Dataset')).toHaveLength(3);
-    expect(screen.getByText(/Deposition cdp-10001/)).toBeInTheDocument();
   });
 
-  it('filters rows by search (dataset id)', () => {
-    mockUseSubmissions.mockReturnValue({
-      data: { submissions: SUBMISSIONS, total_count: 1 },
-      isPending: false,
-      isError: false,
-    });
-    render(<SubmissionsPage />);
-    fireEvent.change(screen.getByPlaceholderText('Search datasets or depositions'), { target: { value: '102' } });
-    expect(screen.getByText('ds-102')).toBeInTheDocument();
-    expect(screen.queryByText('ds-100')).not.toBeInTheDocument();
-  });
-
-  it('keeps all a deposition’s datasets when the search matches the deposition', () => {
-    mockUseSubmissions.mockReturnValue({
-      data: { submissions: SUBMISSIONS, total_count: 1 },
-      isPending: false,
-      isError: false,
-    });
-    render(<SubmissionsPage />);
-    fireEvent.change(screen.getByPlaceholderText('Search datasets or depositions'), { target: { value: 'Test dep' } });
-    expect(dsLabels()).toEqual(['ds-100', 'ds-101', 'ds-102']);
-  });
-
-  it('reorders rows when sorting by Dataset ID', () => {
-    mockUseSubmissions.mockReturnValue({
-      data: { submissions: ORDER_SUBMISSIONS, total_count: 1 },
-      isPending: false,
-      isError: false,
-    });
-    render(<SubmissionsPage />);
-    // Default sort is "recently updated" → newest first.
-    expect(dsLabels()).toEqual(['ds-102', 'ds-101', 'ds-100']);
+  it('dispatches the sort key + direction from the dropdown', () => {
+    renderBrowser();
     fireEvent.mouseDown(screen.getByRole('combobox'));
     fireEvent.click(screen.getByRole('option', { name: 'Dataset ID' }));
-    expect(dsLabels()).toEqual(['ds-100', 'ds-101', 'ds-102']);
+    expect(dispatch).toHaveBeenCalledWith({
+      type: TableStateActionTypes.UpdateSort,
+      payload: { sortBy: [], updaterOrValue: [{ id: 'datasetId', desc: false }] },
+    });
+  });
+
+  it('dispatches scope=mine when Only Mine is checked', () => {
+    renderBrowser();
+    fireEvent.click(screen.getByLabelText('Only Mine'));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: TableStateActionTypes.UpdateFilter,
+      payload: { categoryFilter: { category: 'scope', value: ['mine'] } },
+    });
+  });
+
+  it('applies the search on submit', () => {
+    renderBrowser();
+    fireEvent.change(screen.getByPlaceholderText('Search datasets or depositions'), { target: { value: '102' } });
+    fireEvent.click(screen.getByLabelText('search-button'));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: TableStateActionTypes.UpdateFilter,
+      payload: { categoryFilter: { category: 'search', value: ['102'] } },
+    });
   });
 });
