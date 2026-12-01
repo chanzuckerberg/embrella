@@ -1,5 +1,8 @@
 export type DatasetStatus = 'draft' | 'syncing' | 'pushed' | 'failed';
 
+// The filters this table sends in the q param.
+export type DepositionFilterCategory = 'status' | 'scope' | 'search';
+
 export interface AuthorRef {
   author_id: number; // soft-ref to People.Person
   is_primary: boolean;
@@ -288,4 +291,10 @@ export interface Deposition {
 export interface SubmissionList {
   submissions: Deposition[];
   total_count: number;
+}
+
+export interface SubmissionCounts {
+  all: number;
+  by_status: Record<DatasetStatus, number>;
+  deposition_count: number;
 }

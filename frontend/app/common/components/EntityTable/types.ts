@@ -11,7 +11,8 @@ export type ApiPrimaryEntityAttribute =
   | 'puck'
   | 'session'
   | 'specimen'
-  | 'storageSession';
+  | 'storageSession'
+  | 'deposition';
 export type AccessorReturnType = LinkCellProps | LinkCellProps[] | string;
 
 export interface LinkCellProps {

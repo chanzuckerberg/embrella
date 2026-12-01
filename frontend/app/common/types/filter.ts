@@ -15,6 +15,7 @@ import { SessionFilterCategory, SessionFilterConfig, SessionFilterId } from '@ap
 import { StorageFilterCategory, StorageFilterConfig, StorageFilterId } from '@app/components/StorageExplorerView/types';
 import { JobFilterCategory, JobFilterConfig, JobFilterId } from '@app/processing/jobs/monitor/types';
 import { ScreeningFilterCategory, ScreeningFilterConfig, ScreeningFilterId } from '@app/components/Screening/types';
+import { DepositionFilterCategory } from '@app/deposition/types';
 // EntityFilterCategory extends EntityFilterCategories
 export interface FiltersList<FilterCategory extends EntityFilterCategories> {
   filters: Record<FilterCategory, FilterOption[]>;
@@ -46,7 +47,8 @@ export type EntityFilterCategories =
   | JobFilterCategory
   | ScreeningFilterCategory
   | SessionFilterCategory
-  | StorageFilterCategory;
+  | StorageFilterCategory
+  | DepositionFilterCategory;
 
 export type EntityFilterConfigs =
   | AnnotationFilterConfig
