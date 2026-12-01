@@ -3,7 +3,6 @@
 from cryo_grids.models import SAMPLE_TYPE_CHOICES
 
 ORGANISM_EXEMPT = {"in_vitro", "in_silico", "other"}
-# Keep aligned with datasets/[id]/sections/bioRequirements.ts.
 REQUIRED_BIO_FIELD = {
     "organism": "tissue",
     "tissue": "tissue",
@@ -22,6 +21,14 @@ BIO_LABELS = {
     "disease": "Disease",
     "assay": "Assay",
 }
+
+
+def sample_metadata_requirements(sample_type):
+    """Requirements shared by preparation validation and wizard guidance."""
+    return {
+        "organism_required": bool(sample_type) and sample_type not in ORGANISM_EXEMPT,
+        "required_bio_field": REQUIRED_BIO_FIELD.get(sample_type),
+    }
 
 
 def _filled(value):
@@ -58,9 +65,9 @@ def dataset_metadata_issues(metadata):
     if sample_type not in dict(SAMPLE_TYPE_CHOICES):
         issues.append("Choose a sample type on the Dataset step.")
 
+    requirements = sample_metadata_requirements(sample_type)
     organism = metadata.get("organism") or {}
-    organism_required = bool(sample_type) and sample_type not in ORGANISM_EXEMPT
-    if organism_required or organism:
+    if requirements["organism_required"] or organism:
         if (
             not _filled(organism.get("name"))
             or not isinstance(organism.get("taxonomy_id"), int)
@@ -68,7 +75,7 @@ def dataset_metadata_issues(metadata):
         ):
             issues.append("Organism name and a positive NCBI Taxonomy ID are required.")
 
-    required = REQUIRED_BIO_FIELD.get(sample_type)
+    required = requirements["required_bio_field"]
     for field, label in BIO_LABELS.items():
         term = metadata.get(field) or {}
         if field == required or term:

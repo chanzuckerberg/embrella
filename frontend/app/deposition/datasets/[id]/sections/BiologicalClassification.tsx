@@ -3,9 +3,8 @@
 import { Icon } from '@czi-sds/components';
 import { Accordion, AccordionDetails, AccordionSummary, Box, Typography } from '@mui/material';
 
-import type { DatasetSample } from '../../../types';
+import type { DatasetSample, RequiredBioField } from '../../../types';
 import { BIO_ROWS, type BioRow } from './bioClassificationRows';
-import type { RequiredBioField } from './bioRequirements';
 import { OntologyIdInput } from '../../../components/OntologyIdInput';
 import { SectionCard } from './SectionCard';
 
