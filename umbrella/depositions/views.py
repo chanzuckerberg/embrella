@@ -211,7 +211,6 @@ def _search_q(terms):
 
 @extend_schema_view(
     list=extend_schema(
-        tags=["Depositions"],
         summary="List submissions (depositions with nested datasets)",
         description="Paginated My Submissions table: one row per deposition with its datasets under `datasets`.",
     ),
@@ -259,7 +258,6 @@ class SubmissionsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         )
 
     @extend_schema(
-        tags=["Depositions"],
         summary="Submissions status counts",
         description="Status totals for the headline and tabs. Ignores search and the active tab; `scope=mine` narrows them.",
     )
