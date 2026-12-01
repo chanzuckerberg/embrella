@@ -1031,6 +1031,40 @@ class TestManualSaveStampsAlignment:
 class TestDatasetLoadsSessionMetadata:
     """Dataset GET must return saved session metadata so the wizard reloads edits on reopen"""
 
+    @pytest.mark.parametrize("method", ["get", "patch"])
+    def test_dataset_response_query_count_stays_flat_as_sessions_grow(self, auth_client, owned_session, method):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from tem.models import MsiSession
+
+        from depositions.models import DepositionSession
+
+        url = f"{DATASETS}{owned_session.dataset_id}/"
+
+        def read_response():
+            if method == "patch":
+                return auth_client.patch(url, {"title": "Updated"}, format="json")
+            return auth_client.get(url)
+
+        with CaptureQueriesContext(connection) as few:
+            response = read_response()
+        assert response.status_code == 200
+        assert len(response.json()["sessions"]) == 1
+
+        names = {owned_session.msi_session.name}
+        for i in range(5):
+            session = MsiSession.objects.create(
+                name=f"extra-session-{i}", session_plan_id=owned_session.msi_session.session_plan_id
+            )
+            DepositionSession.objects.create(dataset_id=owned_session.dataset_id, msi_session=session)
+            names.add(session.name)
+
+        with CaptureQueriesContext(connection) as many:
+            response = read_response()
+        assert response.status_code == 200
+        assert {session["msi_session_name"] for session in response.json()["sessions"]} == names
+        assert len(many) == len(few), f"query count grew with session count: {len(few)} -> {len(many)}"
+
     def test_dataset_get_includes_saved_metadata(self, auth_client, owned_session):
         from django.utils import timezone
 

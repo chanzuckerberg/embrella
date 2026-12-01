@@ -334,17 +334,15 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
     http_method_names = HTTP_METHODS_NO_PUT
     serializer_class = DatasetSerializer
-    queryset = (
-        Dataset.objects.all()
-        .select_related("deposition", "job", "sample")
-        .prefetch_related("funding", "sessions", "sessions__annotations__method_links")
-    )
+    queryset = Dataset.objects.select_related("deposition", "job", "sample")
 
     def get_queryset(self):
         qs = super().get_queryset()
         deposition_id = self.request.query_params.get("deposition")
         if deposition_id:
             qs = qs.filter(deposition_id=deposition_id)
+        if self.action in {"list", "retrieve"}:
+            qs = qs.prefetch_related(*self.serializer_class.response_prefetches)
         return qs
 
     def perform_create(self, serializer):
