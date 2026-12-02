@@ -387,10 +387,8 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
     def restart_syncer(self, request, pk=None):
         from .services.submit import restart_dataset_syncer
 
-        try:
+        with deposition_action_errors("restart syncer", pk):
             job = restart_dataset_syncer(self.get_object())
-        except SubmissionValidationError as error:
-            return Response({"detail": error.public_message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(DatasetJobSerializer(job, context=self.get_serializer_context()).data)
 
     @action(detail=True, methods=["post"], url_path="cancel-upload")
