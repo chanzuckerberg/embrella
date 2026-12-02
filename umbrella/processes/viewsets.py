@@ -32,6 +32,7 @@ from processes.serializers import (
     StorageSessionSerializer,
 )
 from processes.services.decisions import UNSET, decisions_for, effective_status, rollup_status, session_filter
+from processes.services.run_links import links_for
 from processes.services.storage_tree import tree_is_stale
 
 
@@ -216,7 +217,7 @@ class StorageSessionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
         session_names = [row["session_name"] for row in page]
         leaves_by_session = defaultdict(list)
 
-        leaves = (
+        leaves = list(
             TableQueryFilter()
             .filter_only(self.request, self._leaf_queryset(), self)
             .filter(session_name__in=session_names)
@@ -224,11 +225,14 @@ class StorageSessionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             .order_by("software", "run_name")
         )
         decisions = decisions_for(self._cluster())
+        # e.g. cdpp run007 "uses aretomo3/run001": warns before a linked run is marked Delete
+        links = links_for(leaf.proc_run_id for leaf in leaves)
 
         for leaf in leaves:
             status, decided_at = effective_status(leaf.path_prefix, decisions)
             leaf.status = status
             leaf.decided_at_prefix = decided_at
+            leaf.links = links.get(leaf.proc_run_id, [])
             leaves_by_session[leaf.session_name].append(leaf)
 
         rows = []

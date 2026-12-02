@@ -18,6 +18,24 @@ from processes.tasks._setup import *  # noqa: F401,F403 - Django setup
 # survey ingestion is slow, needs custom timeout.
 SURVEY_INGEST_TIMEOUT = 3600
 
+# DirectorySummary rows per upsert statement.
+INGEST_BATCH = 5000
+
+# Columns the ingest owns. A re-run refreshes these and leaves the rest, e.g.
+# preserve_status set from the All Paths tab, untouched.
+INGEST_FIELDS = [
+    "cluster",
+    "file_count",
+    "total_size_bytes",
+    "owner_uid",
+    "owner_username",
+    "origin",
+    "depth",
+    "newest_file_mtime",
+    "oldest_file_mtime",
+    "updated_at",
+]
+
 
 def run_survey_status_syncer(survey_id: int, cluster_id: str | None = None):
     """
@@ -209,7 +227,7 @@ def process_survey_results(survey_id: int, cluster_id: str | None = None):
 
     import duckdb
 
-    from processes.models import DirectorySummary, FilesystemSurvey
+    from processes.models import FilesystemSurvey
 
     try:
         survey = FilesystemSurvey.objects.get(id=survey_id)
@@ -299,51 +317,17 @@ def process_survey_results(survey_id: int, cluster_id: str | None = None):
                   AND path != parent_dir
                 GROUP BY parent_dir
                 HAVING parent_dir IS NOT NULL AND parent_dir != ''
-            """).fetchall()
+            """)
 
-            logger.info(f"Found {len(dir_aggregates)} directories to summarize")
-
-            # Create DirectorySummary records
+            # Upsert DirectorySummary rows a batch at a time: one statement per
+            # INGEST_BATCH rows instead of two per row, so ~1.9M bruno directories
+            # fit in SURVEY_INGEST_TIMEOUT.
             summaries_created = 0
             base_path_depth = len(survey.base_path.rstrip("/").split("/"))
 
-            for row in dir_aggregates:
-                parent_dir, file_count, total_size, common_uid, common_username, newest_mtime, oldest_mtime = row
-
-                if not parent_dir:
-                    continue
-
-                # Calculate depth relative to base_path
-                dir_depth = len(parent_dir.rstrip("/").split("/")) - base_path_depth
-
-                # Origin classification is not implemented. The previous domain-entity
-                # index (DomainPathService) was removed: the models it read are no longer
-                # written by the processor flow, so it silently classified everything as
-                # user_created.
-                # TODO: implement compare bruno survey with czii's (needs a czii survey
-                # to diff against to detect synced_from_czii directories).
-                origin = "unknown"
-
-                # Create or update DirectorySummary
-                DirectorySummary.objects.update_or_create(
-                    survey=survey,
-                    path=parent_dir,
-                    defaults={
-                        "cluster": cluster_id,
-                        "file_count": file_count,
-                        "total_size_bytes": total_size or 0,
-                        "owner_uid": common_uid,
-                        "owner_username": common_username,
-                        "origin": origin,
-                        "depth": max(0, dir_depth),
-                        "newest_file_mtime": (datetime.fromtimestamp(newest_mtime, tz=UTC) if newest_mtime else None),
-                        "oldest_file_mtime": (datetime.fromtimestamp(oldest_mtime, tz=UTC) if oldest_mtime else None),
-                    },
-                )
-                summaries_created += 1
-
-                if summaries_created % 1000 == 0:
-                    logger.info(f"Created {summaries_created} directory summaries...")
+            while batch := dir_aggregates.fetchmany(INGEST_BATCH):
+                summaries_created += _upsert_summaries(survey, cluster_id, batch, base_path_depth)
+                logger.info(f"Created {summaries_created} directory summaries...")
 
             con.close()
 
@@ -404,3 +388,57 @@ def process_survey_results(survey_id: int, cluster_id: str | None = None):
         survey.error_message = str(e)
         survey.save(update_fields=["status", "error_message", "updated_at"])
         return {"status": "error", "survey_id": survey_id, "error": str(e)}
+
+
+def _to_datetime(timestamp):
+    return datetime.fromtimestamp(timestamp, tz=UTC) if timestamp else None
+
+
+def _upsert_summaries(survey, cluster_id, rows, base_path_depth) -> int:
+    """
+    Insert or refresh one DirectorySummary per aggregate row; returns rows written.
+
+    Keyed on the (survey, path) unique key, so a re-run after a killed ingest
+    updates what was written and inserts the rest -- no duplicates.
+    """
+    from django.db import connection
+
+    from processes.models import DirectorySummary
+
+    summaries = []
+    for parent_dir, file_count, total_size, common_uid, common_username, newest_mtime, oldest_mtime in rows:
+        if not parent_dir:
+            continue
+
+        # Origin classification is not implemented. The previous domain-entity
+        # index (DomainPathService) was removed: the models it read are no longer
+        # written by the processor flow, so it silently classified everything as
+        # user_created.
+        # TODO: implement compare bruno survey with czii's (needs a czii survey
+        # to diff against to detect synced_from_czii directories).
+        summaries.append(
+            DirectorySummary(
+                survey=survey,
+                path=parent_dir,
+                cluster=cluster_id,
+                file_count=file_count,
+                total_size_bytes=total_size or 0,
+                owner_uid=common_uid,
+                owner_username=common_username,
+                origin="unknown",
+                # Depth relative to base_path
+                depth=max(0, len(parent_dir.rstrip("/").split("/")) - base_path_depth),
+                newest_file_mtime=_to_datetime(newest_mtime),
+                oldest_file_mtime=_to_datetime(oldest_mtime),
+            )
+        )
+
+    # MariaDB upserts on any unique key and rejects a named target; Postgres requires one.
+    unique_fields = ["survey", "path"] if connection.features.supports_update_conflicts_with_target else None
+    DirectorySummary.objects.bulk_create(
+        summaries,
+        update_conflicts=True,
+        update_fields=INGEST_FIELDS,
+        unique_fields=unique_fields,
+    )
+    return len(summaries)

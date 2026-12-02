@@ -5,6 +5,7 @@ function run(overrides: Partial<StorageRunRow> & { id: string; software: string 
   return {
     run: { id: 1, name: 'run001' },
     procRunId: 1,
+    links: [],
     directoryCount: 10,
     fileCount: 100,
     totalSizeBytes: 1000,

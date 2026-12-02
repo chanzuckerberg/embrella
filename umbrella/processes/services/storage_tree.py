@@ -160,39 +160,40 @@ def _prefix_filter(base_path, allowed_software):
 
 def _build_run_index():
     """
-    (msi_session_id, run_name) -> [(proc_run_id, plan_label)].
+    (msi_session_id, run_name, software dirname) -> {proc_run_id}.
+
+    A run has no folder of its own: it writes into the dirname of every software
+    its plan chains (ProcRun -> ProcPlan -> PipeInPlan -> Pipe -> ProcSoftware).
+    Keying on that dirname tells apart runs sharing a name, e.g. the aretomo3,
+    isonet2 and cdpp `run001` of one session.
     """
-    index = defaultdict(list)
+    index = defaultdict(set)
+    software = "proc_plan__pipeinplan__pipe__software__"
     rows = ProcRun.objects.values_list(
         "msi_session_id",
         "name",
         "id",
-        "proc_plan__display_name",
-        "proc_plan__name",
+        f"{software}storage_dirname",
+        f"{software}name",
     ).distinct()
-    for session_id, run_name, run_id, plan_display, plan_name in rows:
-        label = plan_display or plan_name or ""
-        index[(session_id, run_name)].append((run_id, label))
+    for session_id, run_name, run_id, dirname, name in rows:
+        folder = dirname or name
+        if folder:
+            index[(session_id, run_name, folder)].add(run_id)
     return index
 
 
 def _resolve_proc_run(run_index, msi_session_id, run_name, software):
     """
-    Pick the ProcRun for a path, or None when Embrella has no record of it.
+    The ProcRun owning a path, or None when there is no record or no single one.
     """
     if msi_session_id is None or not run_name:
         return None
 
-    candidates = run_index.get((msi_session_id, run_name), [])
-    if not candidates:
+    candidates = run_index.get((msi_session_id, run_name, software), set())
+    if len(candidates) != 1:
         return None
-    if len(candidates) == 1:
-        return candidates[0][0]
-
-    for run_id, label in candidates:
-        if label == software:
-            return run_id
-    return None
+    return next(iter(candidates))
 
 
 def _split_segments(path, base_path):
