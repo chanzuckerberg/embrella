@@ -3,13 +3,11 @@ import io
 import json
 import logging
 import os
-import time
 
 from django.db import transaction
 from django.db.models import CharField, Count, OuterRef, Prefetch, Q, Subquery, Value
 from django.db.models.functions import Cast, Concat
 from django.http import HttpResponse
-from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
@@ -18,17 +16,15 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
-from stores.models import Cluster, resolve_review_path
 from umbrella.table_api import EntityTablePagination, TableQueryFilter, parse_table_query
 
 from . import schemas
+from .api_errors import deposition_action_errors
 from .models import (
     Dataset,
     DatasetJob,
     Deposition,
     DepositionSession,
-    TiltseriesMetadata,
-    TomogramMetadata,
 )
 from .serializers import (
     DatasetJobSerializer,
@@ -38,15 +34,8 @@ from .serializers import (
     SubmissionDepositionSerializer,
 )
 from .services import get_reservation_service
-from .services.autofill import (
-    map_session_plan_to_instrument_metadata,
-    map_session_to_metadata,
-    run_autofill_init,
-)
-from .services.cluster import deposition_cluster_id
-from .services.exceptions import SubmissionValidationError
+from .services.autofill import autofill_session
 from .services.metadata import metadata_edit
-from .validators import ensure_safe_run_name
 
 logger = logging.getLogger(__name__)
 
@@ -397,16 +386,10 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         """Backfill IDs a failed reservation left blank, so a stranded draft can be submitted."""
         dataset = self.get_object()
         service = get_reservation_service()
-        try:
+        with deposition_action_errors("reserve IDs", pk, "Couldn't reach the reservation service. Please try again."):
             # Claim each missing id under a row lock; a concurrent retry can't double-allocate.
             _claim_id(Deposition, dataset.deposition_id, "deposition_id", service.reserve_new_deposition)
             _claim_id(Dataset, dataset.pk, "dataset_id", service.reserve_new_dataset)
-        except Exception:
-            logger.exception("Re-reservation failed for dataset %s", pk)
-            return Response(
-                {"detail": "Couldn't reach the reservation service. Please try again."},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
         serializer = self.get_serializer(self.get_queryset().get(pk=dataset.pk))
         return Response(serializer.data)
 
@@ -421,16 +404,8 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         from .services.submit import submit_dataset_prep
 
         dataset = self.get_object()
-        try:
+        with deposition_action_errors("submit", pk, "Couldn't reach the cluster to submit. Please try again."):
             job = submit_dataset_prep(dataset)
-        except SubmissionValidationError as error:
-            return Response({"detail": error.public_message}, status=status.HTTP_400_BAD_REQUEST)
-        except Exception:
-            logger.exception("Dataset %s prep submit failed to reach the cluster", pk)
-            return Response(
-                {"detail": "Couldn't reach the cluster to submit. Please try again."},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
         return Response(
             {"state": job.state, "dataset_status": job.dataset_status},
             status=status.HTTP_202_ACCEPTED,
@@ -447,16 +422,8 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         from .services.submit import submit_dataset_push
 
         dataset = self.get_object()
-        try:
+        with deposition_action_errors("push", pk, "Couldn't reach the cluster to push. Please try again."):
             job = submit_dataset_push(dataset)
-        except SubmissionValidationError as error:
-            return Response({"detail": error.public_message}, status=status.HTTP_400_BAD_REQUEST)
-        except Exception:
-            logger.exception("Dataset %s push failed to reach the cluster", pk)
-            return Response(
-                {"detail": "Couldn't reach the cluster to push. Please try again."},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
         return Response(
             {"state": job.state, "dataset_status": job.dataset_status},
             status=status.HTTP_202_ACCEPTED,
@@ -471,10 +438,8 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
     def reset_preparation(self, request, pk=None):
         from .services.submission import reset_preparation
 
-        try:
+        with deposition_action_errors("reset preparation", pk):
             job = reset_preparation(self.get_object())
-        except SubmissionValidationError as error:
-            return Response({"detail": error.public_message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(DatasetJobSerializer(job, context=self.get_serializer_context()).data)
 
     @extend_schema(
@@ -488,16 +453,8 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         from .services.submit import cancel_dataset_upload
 
         dataset = self.get_object()
-        try:
+        with deposition_action_errors("cancel upload", pk, "Couldn't cancel the upload. Please try again."):
             cancel_dataset_upload(dataset, request.data.get("job_id"))
-        except SubmissionValidationError as error:
-            return Response({"detail": error.public_message}, status=status.HTTP_400_BAD_REQUEST)
-        except Exception:
-            logger.exception("Dataset %s upload cancellation failed", pk)
-            return Response(
-                {"detail": "Couldn't cancel the upload. Please try again."},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
         return Response(
             {"detail": "Cancellation requested. Waiting for the cluster to confirm."},
             status=status.HTTP_202_ACCEPTED,
@@ -559,17 +516,9 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         from .services.submit import preview_config_yaml
 
         dataset = self.get_object()
-        try:
+        # A misconfigured path (missing PathType, unresolved placeholder) should 502, not 500.
+        with deposition_action_errors("preview config", pk, "Couldn't build the config. Please try again."):
             text = preview_config_yaml(dataset)
-        except SubmissionValidationError as error:
-            return Response({"detail": error.public_message}, status=status.HTTP_400_BAD_REQUEST)
-        except Exception:
-            # Misconfigured paths (missing PathType, unresolved placeholder) shouldn't 500.
-            logger.exception("Dataset %s config preview failed", pk)
-            return Response(
-                {"detail": "Couldn't build the config. Please try again."},
-                status=status.HTTP_502_BAD_GATEWAY,
-            )
         response = HttpResponse(text, content_type="application/x-yaml")
         response["Content-Disposition"] = 'attachment; filename="dataprep_config.yaml"'
         return response
@@ -668,90 +617,8 @@ class DepositionSessionViewSet(
     def auto_fill(self, request, pk=None):
         """Run `cryoetportalprep init` on the cluster and populate this session's metadata."""
         session = self.get_object()
-        # Fail before cluster work; recheck under the write lock before saving its result.
-        with metadata_edit(session):
-            pass
-        if not session.aretomo_run_name:
-            return Response(
-                {"detail": "Select an AreTomo run for this session before auto-filling."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        run_number = (
-            session.aretomo_run_name if session.aretomo_run_name.startswith("run") else f"run{session.aretomo_run_name}"
-        )
-        try:
-            ensure_safe_run_name(run_number)
-        except SubmissionValidationError as error:
-            return Response({"detail": error.public_message}, status=status.HTTP_400_BAD_REQUEST)
-
-        msi_session = session.msi_session
-        # Auto-fill runs cryoetportalprep, which lives on the deposition cluster, not where AreTomo ran.
-        cluster_id = deposition_cluster_id()
-        try:
-            cluster = Cluster.objects.get(cluster_id=cluster_id, is_active=True)
-        except Cluster.DoesNotExist:
-            return Response(
-                {"detail": f"Deposition cluster {cluster_id!r} isn't configured."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        aretomo3_dir = resolve_review_path(
-            "proc_dir",
-            cluster,
-            msi_session=msi_session,
-            proc_software="aretomo3",
-            proc_run=run_number,
-        )
-
-        started = time.monotonic()
-        result = run_autofill_init(cluster_id, aretomo3_dir, msi_session.name)
-        if not result["filled"]:
-            logger.warning(
-                "auto-fill failed for session %s run %s on %s: %s",
-                msi_session.name,
-                run_number,
-                cluster_id,
-                result["reason"],
-            )
-            user_messages = {
-                "ssh_disabled": "Auto-fill isn't available here.",
-                "ssh_error": "Couldn't reach the cluster to auto-fill. Please try again.",
-                "environment_unavailable": "Auto-fill is unavailable on this cluster.",
-                "dataportal_env_unconfigured": "Auto-fill is unavailable on this cluster.",
-            }
-            user_message = user_messages.get(
-                result["reason"],
-                "Check the AreTomo run on the Sources step.",
-            )
-            return Response({"detail": user_message}, status=status.HTTP_502_BAD_GATEWAY)
-
-        with metadata_edit(session):
-            raw = result["session"]
-            mapped = map_session_to_metadata(raw)
-            TiltseriesMetadata.objects.update_or_create(
-                session=session,
-                defaults={
-                    **mapped["tiltseries"],
-                    **map_session_plan_to_instrument_metadata(
-                        msi_session.session_plan,
-                        phase_plate_used=msi_session.phase_plate_used,
-                        energy_filter_used=msi_session.energy_filter_used,
-                    ),
-                    "autofill_metadata": raw,
-                },
-            )
-            for tomo in mapped["tomograms"]:
-                TomogramMetadata.objects.update_or_create(
-                    session=session,
-                    flavor=tomo["flavor"],
-                    defaults={**tomo, "autofill_metadata": raw},
-                )
-            kept_flavors = {tomo["flavor"] for tomo in mapped["tomograms"]}
-            session.tomogram_metadata.exclude(flavor__in=kept_flavors).delete()
-
-            session.last_autofill_at = timezone.now()
-            session.last_autofill_duration_seconds = round(time.monotonic() - started)
-            session.save(update_fields=["last_autofill_at", "last_autofill_duration_seconds", "updated_at"])
+        with deposition_action_errors("auto-fill", session.pk):
+            autofill_session(session)
         return Response(self.get_serializer(session).data)
 
     @extend_schema(
