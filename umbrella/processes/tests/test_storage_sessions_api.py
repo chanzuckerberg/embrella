@@ -12,6 +12,12 @@ from tem.models import MsiSession
 from processes.models import (
     DirectorySummary,
     FilesystemSurvey,
+    LinkRole,
+    Pipe,
+    PipeInPlan,
+    ProcPlan,
+    ProcRun,
+    ProcRunLink,
     ProcSoftware,
     StorageDecision,
 )
@@ -141,6 +147,7 @@ class TestEnvelope:
             "run",
             "software",
             "procRunId",
+            "links",
             "directoryCount",
             "fileCount",
             "totalSizeBytes",
@@ -490,3 +497,37 @@ class TestSummary:
             "outsideTree": None,
             "bySoftware": [],
         }
+
+
+def _run(software_name, session, name):
+    """A ProcRun of a one-step plan running `software_name`."""
+    software = ProcSoftware.objects.get(name=software_name)
+    plan = ProcPlan.objects.create(name=f"plan-{software_name}")
+    pipe = Pipe.objects.create(name=f"{software_name}_j1", software=software)
+    PipeInPlan.objects.create(name="step", plan=plan, step=1, pipe=pipe)
+    return ProcRun.objects.create(name=name, proc_plan=plan, msi_session=session)
+
+
+@pytest.mark.django_db
+class TestRunLinks:
+    def test_links_are_shown_from_both_ends(self, auth_client, software, make_survey, add_dir, session_plan):
+        """denoise run001 used aretomo3 run002: each row names the other."""
+        session = MsiSession.objects.create(name="26mar02a", session_plan=session_plan)
+        source = _run("aretomo3", session, "run002")
+        consumer = _run("denoise", session, "run001")
+        ProcRunLink.objects.create(run=consumer, linked_run=source, role=LinkRole.INPUT)
+
+        survey = make_survey()
+        add_dir(survey, f"{BASE}/aretomo3/26mar02a/run002")
+        add_dir(survey, f"{BASE}/denoise/26mar02a/run001")
+        build_storage_tree(survey)
+
+        runs = {r["software"]: r for r in auth_client.get(URL, q()).json()["result"][0]["runs"]}
+
+        assert runs["denoise"]["links"] == [{"direction": "uses", "software": "aretomo3", "runName": "run002"}]
+        assert runs["aretomo3"]["links"] == [{"direction": "used_by", "software": "denoise", "runName": "run001"}]
+
+    def test_unlinked_run_has_no_links(self, auth_client, populated):
+        rows = auth_client.get(URL, q()).json()["result"]
+
+        assert all(run["links"] == [] for row in rows for run in row["runs"])
