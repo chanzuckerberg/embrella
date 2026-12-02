@@ -15,6 +15,7 @@ from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiRespo
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
 from stores.models import Cluster, resolve_review_path
 from umbrella.table_api import EntityTablePagination, TableQueryFilter, parse_table_query
@@ -50,6 +51,17 @@ logger = logging.getLogger(__name__)
 
 # Wizard autosaves via PATCH only — no PUT full-replace.
 HTTP_METHODS_NO_PUT = ["get", "post", "patch", "delete", "head", "options"]
+
+
+class ConfigYamlRenderer(BaseRenderer):
+    """Lets content negotiation accept `application/x-yaml` (the config download's advertised type);
+    the action writes the YAML body itself, so this only renders the JSON error responses."""
+
+    media_type = "application/x-yaml"
+    format = "yaml"
+
+    def render(self, data, accepted_media_type=None, renderer_context=None):
+        return JSONRenderer().render(data)
 
 
 def _reserve_id(reserve_fn, label):
@@ -542,7 +554,7 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         ],
         responses={(200, "application/x-yaml"): OpenApiTypes.STR, 400: schemas.DETAIL, 502: schemas.UPSTREAM_FAILURE},
     )
-    @action(detail=True, methods=["get"], url_path="config.yaml")
+    @action(detail=True, methods=["get"], url_path="config.yaml", renderer_classes=[JSONRenderer, ConfigYamlRenderer])
     def config_yaml(self, request, pk=None):
         from .services.submit import preview_config_yaml
 
@@ -745,7 +757,7 @@ class DepositionSessionViewSet(
     @extend_schema(
         summary="Upload a session subset selection",
         description="Accepts CSV or JSON in the multipart `file` field and returns the parsed selection and filename.",
-        request=schemas.SUBSET_UPLOAD,
+        request=schemas.SubsetUploadSerializer,
         responses={200: schemas.SUBSET_SELECTION, 400: schemas.DETAIL, 409: schemas.METADATA_LOCKED},
     )
     @action(detail=True, methods=["post"], url_path="subset-csv")

@@ -1,6 +1,7 @@
 """OpenAPI schemas for deposition responses that differ from the model serializers."""
 
-from drf_spectacular.utils import OpenApiResponse, extend_schema_serializer, inline_serializer
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema_field, extend_schema_serializer, inline_serializer
 from rest_framework import serializers
 
 from .models import DatasetJob
@@ -46,13 +47,18 @@ JOB_LOG = inline_serializer(
         "job_id": serializers.CharField(required=False),
     },
 )
-SUBSET_UPLOAD = {
-    "multipart/form-data": {
-        "type": "object",
-        "properties": {"file": {"type": "string", "format": "binary", "description": "A .csv or .json file."}},
-        "required": ["file"],
-    }
-}
+
+
+@extend_schema_field(OpenApiTypes.BINARY)
+class _UploadFileField(serializers.FileField):
+    """A FileField that serializes as `format: binary` (an upload) rather than the default `uri`."""
+
+
+class SubsetUploadSerializer(serializers.Serializer):
+    # A serializer (vs a raw dict schema) makes drf-spectacular mark the whole requestBody required.
+    file = _UploadFileField(help_text="A .csv or .json file.")
+
+
 SUBSET_SELECTION = inline_serializer(
     name="DepositionSubsetSelection",
     fields={"subset_selection": serializers.JSONField(allow_null=True), "subset_filename": serializers.CharField()},
