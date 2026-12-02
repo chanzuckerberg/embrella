@@ -135,8 +135,6 @@ it('defers format feedback to the save response when an older backend omits patt
 });
 
 it('does not promote a typed partial id to object_id when patterns are missing', async () => {
-  // Older backend: a partial id must not become object_id (it would 400 the whole-session save);
-  // only picking a suggestion sets it.
   const { onChange } = renderField({ name: '', id: '' });
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /Ontology/ }));
   fireEvent.click(screen.getByRole('option', { name: /^GO/ }));

@@ -2038,6 +2038,8 @@ def test_dataset_exposes_ontology_patterns_used_by_its_validators(auth_client, o
     for rule in rules["annotation_objects"].values():
         ANNOTATION_OBJECT_VALIDATOR(rule["example"])
         assert re.search(rule["pattern"], rule["example"])
+        assert not re.search(rule["pattern"], f"prefix-{rule['example']}")
+        assert not re.search(rule["pattern"], f"{rule['example']}\n")
 
 
 @pytest.mark.django_db

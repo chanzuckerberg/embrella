@@ -193,8 +193,7 @@ export function ObjectOntologyField({
           lockOntology();
           setQuery(v);
           const trimmed = v.trim();
-          // Without the rules, don't promote typed text — a partial id would 400 the session save.
-          // A pasted id still resolves via search; picking the suggestion sets object_id safely.
+          // Only a full, valid ID becomes object_id. A partial ID would fail the session save.
           const isId = idPattern?.test(trimmed) ?? false;
           onChange({ object_id: isId ? trimmed : '' });
         }}
