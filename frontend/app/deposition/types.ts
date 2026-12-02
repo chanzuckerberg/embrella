@@ -241,7 +241,18 @@ export interface PreparationSource {
   sample: DatasetSample;
 }
 
+export interface OntologyPattern {
+  pattern: string;
+  example: string;
+}
+
+export interface OntologyPatterns {
+  fields: Record<string, OntologyPattern>;
+  annotation_objects: Record<string, OntologyPattern>;
+}
+
 export interface Dataset {
+  ontology_patterns?: OntologyPatterns;
   metadata_issues: string[];
   preparation_sources?: PreparationSource[];
   id: number;

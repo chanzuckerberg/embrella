@@ -121,8 +121,27 @@ it('scopes GO object search to the cellular component branch (after picking GO)'
 
 it('flags a well-formed GO id that OLS cannot resolve as not found', async () => {
   mockValidate.mockResolvedValue(null);
-  renderField({ id: 'GO:9999999' });
+  renderField({
+    id: 'GO:9999999',
+    ontologyPatterns: { GO: { pattern: '^GO:[0-9]{7}$', example: 'GO:0005840' } },
+  });
   expect(await screen.findByText(/id not found/i)).toBeInTheDocument();
+});
+
+it('defers format feedback to the save response when an older backend omits patterns', async () => {
+  renderField({ id: 'GO:9999999' });
+  expect(await screen.findByText('ID format is checked when saving.')).toBeInTheDocument();
+  expect(screen.getByLabelText(/object id/i)).not.toHaveAttribute('aria-invalid', 'true');
+});
+
+it('does not promote a typed partial id to object_id when patterns are missing', async () => {
+  // Older backend: a partial id must not become object_id (it would 400 the whole-session save);
+  // only picking a suggestion sets it.
+  const { onChange } = renderField({ name: '', id: '' });
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: /Ontology/ }));
+  fireEvent.click(screen.getByRole('option', { name: /^GO/ }));
+  await userEvent.type(screen.getByLabelText(/Object ID/), 'GO:1');
+  expect(onChange).not.toHaveBeenCalledWith(expect.objectContaining({ object_id: 'GO:1' }));
 });
 
 it('shows the resolved label for a GO id that OLS resolves', async () => {

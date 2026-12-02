@@ -37,6 +37,7 @@ from .validators import (
     RUN_NAME_VALIDATOR,
     SAFE_RUN_NAME_RE,
     SAMPLE_ONTOLOGY_VALIDATORS,
+    ontology_patterns,
 )
 
 
@@ -330,6 +331,16 @@ class DatasetSampleSerializer(serializers.ModelSerializer):
         extra_kwargs["organism_taxid"] = {"min_value": 1}
 
 
+class OntologyPatternSerializer(serializers.Serializer):
+    pattern = serializers.CharField()
+    example = serializers.CharField()
+
+
+class OntologyPatternsSerializer(serializers.Serializer):
+    fields = serializers.DictField(child=OntologyPatternSerializer())
+    annotation_objects = serializers.DictField(child=OntologyPatternSerializer())
+
+
 class DatasetSerializer(serializers.ModelSerializer):
     # Relations read per response; the viewset prefetches them to keep query count flat.
     response_prefetches = (
@@ -341,6 +352,7 @@ class DatasetSerializer(serializers.ModelSerializer):
     )
 
     metadata_issues = serializers.SerializerMethodField()
+    ontology_patterns = serializers.SerializerMethodField()
     deposition_id = serializers.IntegerField(source="deposition.deposition_id", read_only=True)
     funding = DatasetFundingSerializer(many=True, required=False)
     sessions = DepositionSessionLinkSerializer(many=True, required=False)
@@ -370,6 +382,10 @@ class DatasetSerializer(serializers.ModelSerializer):
             return dataset_metadata_issues(build_dataset_metadata(obj))
         except SubmissionValidationError as error:
             return [error.public_message]
+
+    @extend_schema_field(OntologyPatternsSerializer)
+    def get_ontology_patterns(self, obj):
+        return ontology_patterns()
 
     def to_representation(self, instance):
         # DRF clears prefetches after an update. Batch the fresh response rows before serializing.

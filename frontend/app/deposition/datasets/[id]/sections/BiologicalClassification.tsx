@@ -3,7 +3,7 @@
 import { Icon } from '@czi-sds/components';
 import { Accordion, AccordionDetails, AccordionSummary, Box, Typography } from '@mui/material';
 
-import type { DatasetSample } from '../../../types';
+import type { DatasetSample, OntologyPattern } from '../../../types';
 import { BIO_ROWS, type BioRow } from './bioClassificationRows';
 import type { RequiredBioField } from './bioRequirements';
 import { OntologyIdInput } from '../../../components/OntologyIdInput';
@@ -97,6 +97,7 @@ function ReadOnlyTerm({ name, id }: { name: string; id: string }) {
 }
 
 export function BiologicalClassification({
+  ontologyPatterns,
   sample,
   requiredBioField,
   assayLabel,
@@ -107,6 +108,7 @@ export function BiologicalClassification({
   readOnly,
   innerRef,
 }: {
+  ontologyPatterns?: Record<string, OntologyPattern>;
   sample: DatasetSample;
   requiredBioField: RequiredBioField;
   assayLabel: string;
@@ -139,11 +141,11 @@ export function BiologicalClassification({
           <OntologyIdInput
             label={row.label}
             ontology={row.ontology}
-            pattern={row.pattern}
+            pattern={ontologyPatterns?.[row.idKey]?.pattern}
             prefix={row.prefix}
             lookup={row.lookup}
             manualOnly={row.manualOnly}
-            idPlaceholder={row.idPlaceholder}
+            idPlaceholder={ontologyPatterns?.[row.idKey]?.example}
             childrenOf={row.childrenOf}
             required={required}
             name={(sample[row.nameKey] as string) ?? ''}
@@ -186,7 +188,8 @@ export function BiologicalClassification({
             <OntologyIdInput
               label="Assay"
               ontology="efo"
-              pattern="^EFO:[0-9]{7}$"
+              pattern={ontologyPatterns?.assay_ontology_id?.pattern}
+              idPlaceholder={ontologyPatterns?.assay_ontology_id?.example}
               prefix="EFO"
               lookup="https://www.ebi.ac.uk/ols4/ontologies/efo"
               name={assayLabel}

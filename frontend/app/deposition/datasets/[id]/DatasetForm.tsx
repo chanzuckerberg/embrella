@@ -378,6 +378,7 @@ export function DatasetForm({
           />
 
           <BiologicalClassification
+            ontologyPatterns={dataset.ontology_patterns?.fields}
             sample={form.sample}
             requiredBioField={req.requiredBioField}
             assayLabel={form.assay_label}

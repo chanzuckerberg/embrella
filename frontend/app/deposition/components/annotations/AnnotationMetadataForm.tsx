@@ -15,7 +15,13 @@ import {
 } from '@mui/material';
 
 import { IdentifierField } from '../IdentifierField';
-import type { AnnotationMethodType, DepositionAnnotation, DepositionMethodLink, MethodLinkType } from '../../types';
+import type {
+  AnnotationMethodType,
+  DepositionAnnotation,
+  DepositionMethodLink,
+  MethodLinkType,
+  OntologyPattern,
+} from '../../types';
 import { CollapsibleSection } from './CollapsibleSection';
 import { ObjectOntologyField } from './ObjectOntologyField';
 import { detailsFilled, doiCount, flagsSet, linkCount, methodFilled } from './sectionSummary';
@@ -185,10 +191,12 @@ function MethodLinksEditor({
 
 export function AnnotationMetadataForm({
   annotation,
+  ontologyPatterns,
   onChange,
   readOnly = false,
 }: {
   annotation: DepositionAnnotation;
+  ontologyPatterns?: Record<string, OntologyPattern>;
   onChange: (patch: Partial<DepositionAnnotation>) => void;
   readOnly?: boolean;
 }) {
@@ -228,6 +236,7 @@ export function AnnotationMetadataForm({
           OBJECT
         </Typography>
         <ObjectOntologyField
+          ontologyPatterns={ontologyPatterns}
           name={annotation.object_name ?? ''}
           id={annotation.object_id ?? ''}
           onChange={onChange}

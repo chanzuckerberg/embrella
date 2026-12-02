@@ -33,7 +33,11 @@ function StatefulForm({ initial }: { initial: DepositionAnnotation }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   return (
     <QueryClientProvider client={client}>
-      <AnnotationMetadataForm annotation={ann} onChange={(p) => setAnn((a) => ({ ...a, ...p }))} />
+      <AnnotationMetadataForm
+        annotation={ann}
+        ontologyPatterns={{ EMDB: { pattern: '^EMD-1234$', example: 'EMD-1234' } }}
+        onChange={(p) => setAnn((a) => ({ ...a, ...p }))}
+      />
     </QueryClientProvider>
   );
 }
@@ -203,10 +207,10 @@ it('adopts the ontology when a rescan supplies the id after mount', () => {
   expect(screen.getByLabelText(/Object ID/)).toHaveValue('GO:0005840');
 });
 
-it('flags an invalid manual EMDB id format', async () => {
+it('flags a manual EMDB ID that the supplied pattern rejects', async () => {
   render(<StatefulForm initial={base} />);
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /Ontology/ }));
   fireEvent.click(screen.getByRole('option', { name: /^EMDB/ }));
-  fireEvent.change(screen.getByLabelText(/Object ID/), { target: { value: 'EMD-xx' } });
+  fireEvent.change(screen.getByLabelText(/Object ID/), { target: { value: 'EMD-5678' } });
   expect(await screen.findByText(/expected format like EMD-1234/i)).toBeInTheDocument();
 });
