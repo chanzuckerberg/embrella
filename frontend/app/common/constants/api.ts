@@ -26,6 +26,9 @@ export enum API {
   COPICK_ARETOMO_COMPAT = '/workflow/metadata/api/v1/copick-compat/',
   REVIEWS = '/api/reviews/',
 
+  SUBMISSIONS = '/depositions/v1/submissions/',
+  SUBMISSIONS_COUNTS = '/depositions/v1/submissions/counts/',
+
   // Storage Explorer (Filesystem Surveys & Directories)
   SURVEYS = '/processes/v1/surveys',
   SURVEY_FILES = '/processes/v1/surveys/:surveyId/files',
