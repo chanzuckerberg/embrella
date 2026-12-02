@@ -25,7 +25,8 @@ def deposition_action_errors(operation, object_id, gateway_detail=None):
     except SubmissionValidationError as exc:
         raise ValidationError({"detail": exc.public_message}) from exc
     except DepositionUpstreamError as exc:
-        raise DepositionGatewayError(str(exc)) from exc
+        # Use the curated message, not str(exc), so no raw exception text can reach the client.
+        raise DepositionGatewayError(exc.public_message) from exc
     except (APIException, Http404, PermissionDenied):
         raise
     except Exception as exc:
