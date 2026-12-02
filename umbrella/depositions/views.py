@@ -10,7 +10,8 @@ from django.db.models import CharField, Count, OuterRef, Prefetch, Q, Subquery, 
 from django.db.models.functions import Cast, Concat
 from django.http import HttpResponse
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema, extend_schema_view
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -18,6 +19,7 @@ from rest_framework.response import Response
 from stores.models import Cluster, resolve_review_path
 from umbrella.table_api import EntityTablePagination, TableQueryFilter, parse_table_query
 
+from . import schemas
 from .models import (
     Dataset,
     DatasetJob,
@@ -82,6 +84,11 @@ class MetadataLockedMixin:
 
 
 @extend_schema_view(
+    list=extend_schema(
+        summary="List draft and submitted depositions",
+        parameters=[OpenApiParameter("scope", str, enum=["mine"], description="Return only your depositions.")],
+        responses=schemas.DepositionSubmissionListSerializer,
+    ),
     create=extend_schema(
         summary="Create a deposition",
         description="Creates a deposition draft. `deposition_id` is reserved server-side; "
@@ -137,6 +144,13 @@ class DepositionViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         deposition_id = _reserve_id(get_reservation_service().reserve_new_deposition, "deposition")
         serializer.save(submitter_user=self.request.user, deposition_id=deposition_id)
 
+    @extend_schema(
+        summary="Start a deposition and its first dataset",
+        description="Creates both drafts together and returns the dataset. Reserved IDs may be blank after a "
+        "reservation failure. Use the reserve-ids action to retry.",
+        request=None,
+        responses={201: DatasetSerializer},
+    )
     @action(detail=False, methods=["post"])
     def start(self, request):
         """Create a deposition and its first dataset together, so a failed dataset can't orphan the deposition."""
@@ -212,7 +226,8 @@ def _search_q(terms):
 @extend_schema_view(
     list=extend_schema(
         summary="List submissions (depositions with nested datasets)",
-        description="Paginated My Submissions table: one row per deposition with its datasets under `datasets`.",
+        description="Paginated table with one row per deposition. The `q` filter categories `scope` and `status` "
+        "accept `mine` and `draft`, `syncing`, `pushed`, or `failed`, respectively.",
     ),
 )
 class SubmissionsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -259,7 +274,13 @@ class SubmissionsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     @extend_schema(
         summary="Submissions status counts",
-        description="Status totals for the headline and tabs. Ignores search and the active tab; `scope=mine` narrows them.",
+        parameters=[
+            OpenApiParameter(
+                "q", str, description='Use `[{"category":"scope","value":["mine"]}]` to count only your depositions.'
+            )
+        ],
+        description="Counts datasets by status across the selected scope. Search and status filters are ignored.",
+        responses=schemas.SUBMISSION_COUNTS,
     )
     @action(detail=False, methods=["get"])
     def counts(self, request):
@@ -278,6 +299,10 @@ class SubmissionsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
 
 @extend_schema_view(
+    list=extend_schema(
+        summary="List datasets",
+        parameters=[OpenApiParameter("deposition", int, description="Filter by the parent deposition's internal ID.")],
+    ),
     create=extend_schema(
         summary="Create a dataset",
         description="Create a dataset under a deposition. Pass the deposition's `id` (from its "
@@ -350,6 +375,11 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         dataset_id = _reserve_id(get_reservation_service().reserve_new_dataset, "dataset")
         serializer.save(dataset_id=dataset_id)
 
+    @extend_schema(
+        summary="Retry reservation of missing deposition or dataset IDs",
+        request=None,
+        responses={200: DatasetSerializer, 502: schemas.UPSTREAM_FAILURE},
+    )
     @action(detail=True, methods=["post"], url_path="reserve-ids")
     def reserve_ids(self, request, pk=None):
         """Backfill IDs a failed reservation left blank, so a stranded draft can be submitted."""
@@ -368,6 +398,12 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         serializer = self.get_serializer(self.get_queryset().get(pk=dataset.pk))
         return Response(serializer.data)
 
+    @extend_schema(
+        summary="Start dataset preparation",
+        description="Queues cluster sync and pre-flight validation. Poll job-status for progress.",
+        request=None,
+        responses={202: schemas.JOB_ACCEPTED, 400: schemas.DETAIL, 502: schemas.UPSTREAM_FAILURE},
+    )
     @action(detail=True, methods=["post"])
     def submit(self, request, pk=None):
         from .services.submit import submit_dataset_prep
@@ -388,6 +424,12 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
             status=status.HTTP_202_ACCEPTED,
         )
 
+    @extend_schema(
+        summary="Start upload to S3",
+        description="Queues upload after preparation and pre-flight validation have passed.",
+        request=None,
+        responses={202: schemas.JOB_ACCEPTED, 400: schemas.DETAIL, 502: schemas.UPSTREAM_FAILURE},
+    )
     @action(detail=True, methods=["post"])
     def push(self, request, pk=None):
         from .services.submit import submit_dataset_push
@@ -408,6 +450,11 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
             status=status.HTTP_202_ACCEPTED,
         )
 
+    @extend_schema(
+        summary="Reset preparation to allow metadata editing",
+        request=None,
+        responses={200: DatasetJobSerializer, 400: schemas.DETAIL},
+    )
     @action(detail=True, methods=["post"], url_path="reset-preparation")
     def reset_preparation(self, request, pk=None):
         from .services.submission import reset_preparation
@@ -418,6 +465,12 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
             return Response({"detail": error.public_message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(DatasetJobSerializer(job, context=self.get_serializer_context()).data)
 
+    @extend_schema(
+        summary="Request cancellation of an active upload",
+        description="Poll job-status to confirm cancellation. The job must still match the supplied SLURM ID.",
+        request=schemas.CANCEL_UPLOAD,
+        responses={202: schemas.DETAIL, 400: schemas.DETAIL, 502: schemas.UPSTREAM_FAILURE},
+    )
     @action(detail=True, methods=["post"], url_path="cancel-upload")
     def cancel_upload(self, request, pk=None):
         from .services.submit import cancel_dataset_upload
@@ -438,6 +491,13 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
             status=status.HTTP_202_ACCEPTED,
         )
 
+    @extend_schema(
+        summary="Get the dataset's current job status",
+        responses={
+            200: DatasetJobSerializer,
+            404: OpenApiResponse(schemas.DETAIL, description="Unknown dataset or no job has been submitted."),
+        },
+    )
     @action(detail=True, methods=["get"], url_path="job-status")
     def job_status(self, request, pk=None):
         dataset = self.get_object()
@@ -447,6 +507,8 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
         return Response(DatasetJobSerializer(job, context=self.get_serializer_context()).data)
 
     @extend_schema(
+        summary="Get the preparation or upload log tail",
+        description="Returns live or saved output for the selected phase. Defaults to the current attempt.",
         parameters=[
             OpenApiParameter(
                 name="phase",
@@ -454,7 +516,8 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
                 enum=["prep", "push"],
                 description="Read this phase instead of the current job attempt.",
             )
-        ]
+        ],
+        responses={200: schemas.JOB_LOG, 400: schemas.DETAIL},
     )
     @action(detail=True, methods=["get"])
     def logs(self, request, pk=None):
@@ -466,6 +529,19 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
             return Response({"detail": "phase must be prep or push."}, status=status.HTTP_400_BAD_REQUEST)
         return Response(fetch_job_logs(dataset, phase=phase))
 
+    @extend_schema(
+        summary="Download the dataset's preparation config",
+        parameters=[
+            OpenApiParameter(
+                "Content-Disposition",
+                str,
+                location=OpenApiParameter.HEADER,
+                response=[200],
+                description='Attachment named "dataprep_config.yaml".',
+            )
+        ],
+        responses={(200, "application/x-yaml"): OpenApiTypes.STR, 400: schemas.DETAIL, 502: schemas.UPSTREAM_FAILURE},
+    )
     @action(detail=True, methods=["get"], url_path="config.yaml")
     def config_yaml(self, request, pk=None):
         from .services.submit import preview_config_yaml
@@ -566,6 +642,16 @@ class DepositionSessionViewSet(
             qs = qs.prefetch_related("annotations__method_links")
         return qs
 
+    @extend_schema(
+        summary="Auto-fill metadata for the selected AreTomo run",
+        request=None,
+        responses={
+            200: DepositionSessionSerializer,
+            400: schemas.DETAIL,
+            409: schemas.METADATA_LOCKED,
+            502: schemas.UPSTREAM_FAILURE,
+        },
+    )
     @action(detail=True, methods=["post"], url_path="auto-fill")
     def auto_fill(self, request, pk=None):
         """Run `cryoetportalprep init` on the cluster and populate this session's metadata."""
@@ -656,6 +742,12 @@ class DepositionSessionViewSet(
             session.save(update_fields=["last_autofill_at", "last_autofill_duration_seconds", "updated_at"])
         return Response(self.get_serializer(session).data)
 
+    @extend_schema(
+        summary="Upload a session subset selection",
+        description="Accepts CSV or JSON in the multipart `file` field and returns the parsed selection and filename.",
+        request=schemas.SUBSET_UPLOAD,
+        responses={200: schemas.SUBSET_SELECTION, 400: schemas.DETAIL, 409: schemas.METADATA_LOCKED},
+    )
     @action(detail=True, methods=["post"], url_path="subset-csv")
     def subset_csv(self, request, pk=None):
         """Parse uploaded subset into session.subset_selection. Cluster files are written at submit."""
