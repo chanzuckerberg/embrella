@@ -1727,7 +1727,7 @@ class TestConfigYamlEndpoint:
         assert r.content == b"output_dir: /x\n"
 
     def test_accepts_the_advertised_yaml_media_type(self, auth_client):
-        # The docs advertise an application/x-yaml response; a client echoing that Accept must not 406.
+        # The YAML type must not 406.
         ds = self._owned_dataset(auth_client)
         with mock.patch(self.SERVICE, return_value="output_dir: /x\n"):
             r = auth_client.get(f"{DATASETS}{ds['id']}/config.yaml/", HTTP_ACCEPT="application/x-yaml")

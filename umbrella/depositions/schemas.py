@@ -51,11 +51,11 @@ JOB_LOG = inline_serializer(
 
 @extend_schema_field(OpenApiTypes.BINARY)
 class _UploadFileField(serializers.FileField):
-    """A FileField that serializes as `format: binary` (an upload) rather than the default `uri`."""
+    """Serialized as binary (an upload), not the default uri."""
 
 
 class SubsetUploadSerializer(serializers.Serializer):
-    # A serializer (vs a raw dict schema) makes drf-spectacular mark the whole requestBody required.
+    # A serializer makes the whole requestBody required.
     file = _UploadFileField(help_text="A .csv or .json file.")
 
 

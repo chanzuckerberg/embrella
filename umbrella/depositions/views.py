@@ -14,6 +14,7 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiExample, OpenApiParameter, OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import BaseRenderer, JSONRenderer
 from rest_framework.response import Response
@@ -54,8 +55,7 @@ HTTP_METHODS_NO_PUT = ["get", "post", "patch", "delete", "head", "options"]
 
 
 class ConfigYamlRenderer(BaseRenderer):
-    """Lets content negotiation accept `application/x-yaml` (the config download's advertised type);
-    the action writes the YAML body itself, so this only renders the JSON error responses."""
+    """Accepts the application/x-yaml type; the action writes the YAML itself."""
 
     media_type = "application/x-yaml"
     format = "yaml"
@@ -760,7 +760,7 @@ class DepositionSessionViewSet(
         request=schemas.SubsetUploadSerializer,
         responses={200: schemas.SUBSET_SELECTION, 400: schemas.DETAIL, 409: schemas.METADATA_LOCKED},
     )
-    @action(detail=True, methods=["post"], url_path="subset-csv")
+    @action(detail=True, methods=["post"], url_path="subset-csv", parser_classes=[MultiPartParser])
     def subset_csv(self, request, pk=None):
         """Parse uploaded subset into session.subset_selection. Cluster files are written at submit."""
         session = self.get_object()

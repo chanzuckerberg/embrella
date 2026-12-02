@@ -49,8 +49,8 @@ def test_deposition_action_contracts():
     assert "requestBody" not in autofill
     assert {"200", "400", "409", "502"} <= autofill["responses"].keys()
     upload = operation("sessions/{id}/subset-csv/", "post")
-    # The whole body must be required, not just the field within it, so generated clients can't omit it.
     assert upload["requestBody"]["required"] is True
+    assert set(upload["requestBody"]["content"]) == {"multipart/form-data"}
     body_ref = upload["requestBody"]["content"]["multipart/form-data"]["schema"]["$ref"]
     body = models[body_ref.rsplit("/", 1)[-1]]
     assert body["required"] == ["file"]
