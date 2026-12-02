@@ -8,7 +8,7 @@ Save model — shallow-nested autosave per wizard step:
                               method_links written inline, upserted by id)
 """
 
-from cryo_grids.models import Sample
+from cryo_grids.models import SAMPLE_TYPE_CHOICES, Sample
 from django.db import transaction
 from django.db.models import prefetch_related_objects
 from drf_spectacular.utils import extend_schema_field
@@ -28,7 +28,7 @@ from .models import (
 from .services.autofill import TILTSERIES_PIPELINE_VALUES
 from .services.dataset_metadata import build_dataset_metadata
 from .services.exceptions import SubmissionValidationError
-from .services.metadata_requirements import dataset_metadata_issues
+from .services.metadata_requirements import dataset_metadata_issues, sample_metadata_requirements
 from .services.progress import serialize_progress, serialize_summary
 from .validators import (
     ANNOTATION_OBJECT_VALIDATOR,
@@ -341,6 +341,11 @@ class OntologyPatternsSerializer(serializers.Serializer):
     annotation_objects = serializers.DictField(child=OntologyPatternSerializer())
 
 
+class SampleMetadataRequirementsSerializer(serializers.Serializer):
+    organism_required = serializers.BooleanField()
+    required_bio_field = serializers.CharField(allow_null=True)
+
+
 class DatasetSerializer(serializers.ModelSerializer):
     # Relations read per response; the viewset prefetches them to keep query count flat.
     response_prefetches = (
@@ -353,6 +358,7 @@ class DatasetSerializer(serializers.ModelSerializer):
 
     metadata_issues = serializers.SerializerMethodField()
     ontology_patterns = serializers.SerializerMethodField()
+    sample_type_requirements = serializers.SerializerMethodField()
     deposition_id = serializers.IntegerField(source="deposition.deposition_id", read_only=True)
     funding = DatasetFundingSerializer(many=True, required=False)
     sessions = DepositionSessionLinkSerializer(many=True, required=False)
@@ -386,6 +392,10 @@ class DatasetSerializer(serializers.ModelSerializer):
     @extend_schema_field(OntologyPatternsSerializer)
     def get_ontology_patterns(self, obj):
         return ontology_patterns()
+
+    @extend_schema_field(serializers.DictField(child=SampleMetadataRequirementsSerializer()))
+    def get_sample_type_requirements(self, obj):
+        return {sample_type: sample_metadata_requirements(sample_type) for sample_type, _ in SAMPLE_TYPE_CHOICES}
 
     def to_representation(self, instance):
         # DRF clears prefetches after an update. Batch the fresh response rows before serializing.

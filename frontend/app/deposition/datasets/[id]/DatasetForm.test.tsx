@@ -88,6 +88,29 @@ describe('DatasetForm authors (#1003)', () => {
   });
 });
 
+it('uses the server rules for unsaved sample type changes', () => {
+  renderForm({
+    ...DRAFT,
+    sample: { sample_type: 'in_vitro' },
+    sample_type_requirements: {
+      in_vitro: { organism_required: false, required_bio_field: null },
+      // cell_line's real rule needs cell_strain; serving 'tissue' proves the form uses the server's map.
+      cell_line: { organism_required: true, required_bio_field: 'tissue' },
+    },
+  });
+
+  expect(screen.getByText('Organism and classification optional.')).toBeInTheDocument();
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: /Sample type/ }));
+  fireEvent.click(screen.getByRole('option', { name: /cell_line/ }));
+  expect(screen.getByText('Requires organism ID and Tissue.')).toBeInTheDocument();
+  expect(updateDataset).not.toHaveBeenCalled();
+});
+
+it('shows neutral guidance, not false "optional", when the response omits sample_type_requirements', () => {
+  renderForm({ ...DRAFT, sample: { sample_type: 'cell_line' } });
+  expect(screen.getByText('Requirements are checked after saving.')).toBeInTheDocument();
+});
+
 it('distinguishes unknown authors from missing authors and allows retry after loading fails', async () => {
   let rejectAuthors!: (reason: Error) => void;
   (api.fetchDeposition as jest.Mock)

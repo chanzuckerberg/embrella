@@ -251,9 +251,18 @@ export interface OntologyPatterns {
   annotation_objects: Record<string, OntologyPattern>;
 }
 
+export type RequiredBioField = 'tissue' | 'cell_type' | 'cell_strain' | 'cell_component' | null;
+
+export interface SampleMetadataRequirements {
+  organism_required: boolean;
+  required_bio_field: RequiredBioField;
+}
+
 export interface Dataset {
   ontology_patterns?: OntologyPatterns;
   metadata_issues: string[];
+  // Sent with the wizard dataset response.
+  sample_type_requirements?: Record<string, SampleMetadataRequirements>;
   preparation_sources?: PreparationSource[];
   id: number;
   deposition: number;

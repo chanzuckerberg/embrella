@@ -2,14 +2,21 @@
 
 import logging
 import shlex
+import time
 import uuid
 from typing import TYPE_CHECKING
 
 import yaml
-from stores.models import PathType
+from django.utils import timezone
+from stores.models import Cluster, PathType, resolve_review_path
 from stores.paths import resolve_dir
 
 from common import clusterio
+from depositions.models import TiltseriesMetadata, TomogramMetadata
+from depositions.services.cluster import deposition_cluster_id
+from depositions.services.exceptions import DepositionUpstreamError, SubmissionValidationError
+from depositions.services.metadata import metadata_edit
+from depositions.validators import ensure_safe_run_name
 
 if TYPE_CHECKING:
     from tem.models import SessionPlan
@@ -24,6 +31,90 @@ TILTSERIES_PIPELINE_VALUES = {"is_aligned": False, "aligned_tiltseries_binning":
 # Markers so we can pull the config YAML out of noisy conda/click stdout.
 _YAML_BEGIN = "AUTOFILL_YAML_BEGIN"
 _YAML_END = "AUTOFILL_YAML_END"
+
+
+def autofill_session(session):
+    """Read cluster metadata and save it to the session under the deposition lock."""
+    # Fail before cluster work; recheck under the write lock before saving its result.
+    with metadata_edit(session):
+        pass
+    if not session.aretomo_run_name:
+        raise SubmissionValidationError("Select an AreTomo run for this session before auto-filling.")
+    selected_run = session.aretomo_run_name
+    run_number = selected_run if selected_run.startswith("run") else f"run{selected_run}"
+    ensure_safe_run_name(run_number)
+
+    msi_session = session.msi_session
+    cluster_id = deposition_cluster_id()
+    try:
+        cluster = Cluster.objects.get(cluster_id=cluster_id, is_active=True)
+    except Cluster.DoesNotExist as exc:
+        raise SubmissionValidationError(f"Deposition cluster {cluster_id!r} isn't configured.") from exc
+
+    try:
+        aretomo3_dir = resolve_review_path(
+            "proc_dir",
+            cluster,
+            msi_session=msi_session,
+            proc_software="aretomo3",
+            proc_run=run_number,
+        )
+        started = time.monotonic()
+        result = run_autofill_init(cluster_id, aretomo3_dir, msi_session.name)
+    except Exception as exc:
+        logger.exception("Auto-fill could not read metadata for session %s on %s", session.pk, cluster_id)
+        raise DepositionUpstreamError("Couldn't reach the cluster to auto-fill. Please try again.") from exc
+    if not result["filled"]:
+        logger.warning(
+            "auto-fill failed for session %s run %s on %s: %s",
+            msi_session.name,
+            run_number,
+            cluster_id,
+            result["reason"],
+        )
+        user_messages = {
+            "ssh_disabled": "Auto-fill isn't available here.",
+            "ssh_error": "Couldn't reach the cluster to auto-fill. Please try again.",
+            "environment_unavailable": "Auto-fill is unavailable on this cluster.",
+            "dataportal_env_unconfigured": "Auto-fill is unavailable on this cluster.",
+        }
+        user_message = user_messages.get(
+            result["reason"],
+            "Check the AreTomo run on the Sources step.",
+        )
+        raise DepositionUpstreamError(user_message)
+
+    with metadata_edit(session):
+        # The cluster read is slow; if the run was switched meanwhile, don't save the old run's metadata.
+        session.refresh_from_db()
+        if session.aretomo_run_name != selected_run:
+            raise SubmissionValidationError("The AreTomo run changed while auto-fill was running. Please try again.")
+        raw = result["session"]
+        mapped = map_session_to_metadata(raw)
+        TiltseriesMetadata.objects.update_or_create(
+            session=session,
+            defaults={
+                **mapped["tiltseries"],
+                **map_session_plan_to_instrument_metadata(
+                    msi_session.session_plan,
+                    phase_plate_used=msi_session.phase_plate_used,
+                    energy_filter_used=msi_session.energy_filter_used,
+                ),
+                "autofill_metadata": raw,
+            },
+        )
+        for tomo in mapped["tomograms"]:
+            TomogramMetadata.objects.update_or_create(
+                session=session,
+                flavor=tomo["flavor"],
+                defaults={**tomo, "autofill_metadata": raw},
+            )
+        kept_flavors = {tomo["flavor"] for tomo in mapped["tomograms"]}
+        session.tomogram_metadata.exclude(flavor__in=kept_flavors).delete()
+
+        session.last_autofill_at = timezone.now()
+        session.last_autofill_duration_seconds = round(time.monotonic() - started)
+        session.save(update_fields=["last_autofill_at", "last_autofill_duration_seconds", "updated_at"])
 
 
 def run_autofill_init(cluster_id: str, aretomo3_dir: str, session_name: str, *, timeout: int = 180) -> dict:

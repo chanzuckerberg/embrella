@@ -566,7 +566,7 @@ def test_auto_fill_rejects_unsafe_stored_run_name(auth_client, owned_session):
     """A run name saved past the serializer (admin/legacy) is caught before any cluster work in auto-fill."""
     owned_session.aretomo_run_name = "a/b"
     owned_session.save(update_fields=["aretomo_run_name"])
-    with mock.patch("depositions.views.resolve_review_path") as resolve:
+    with mock.patch("depositions.services.autofill.resolve_review_path") as resolve:
         r = auth_client.post(f"{SESSIONS}{owned_session.id}/auto-fill/")
     assert r.status_code == 400, r.content
     assert "Invalid run name" in r.data["detail"]
@@ -628,15 +628,39 @@ class TestAutoFill:
     def _patch_cluster(self):
         """Isolate the SSH/path plumbing so tests exercise the view, not the cluster."""
         return (
-            mock.patch("depositions.views.deposition_cluster_id", return_value="cluster-a"),
-            mock.patch("depositions.views.Cluster"),
-            mock.patch("depositions.views.resolve_review_path", return_value="/test/aretomo3/24nov10/run001"),
+            mock.patch("depositions.services.autofill.deposition_cluster_id", return_value="cluster-a"),
+            mock.patch("depositions.services.autofill.Cluster"),
+            mock.patch(
+                "depositions.services.autofill.resolve_review_path", return_value="/test/aretomo3/24nov10/run001"
+            ),
         )
 
     def test_requires_an_aretomo_run(self, auth_client, owned_session):
         # owned_session has a blank aretomo_run_name
         r = auth_client.post(self._url(owned_session))
         assert r.status_code == 400
+
+    def test_discards_result_when_run_changes_during_the_cluster_read(self, auth_client, owned_session):
+        """TOCTOU: a run switched while auto-fill waits on the cluster must not save the old run's metadata."""
+        from depositions.models import DepositionSession, TiltseriesMetadata
+
+        owned_session.aretomo_run_name = "run001"
+        owned_session.save(update_fields=["aretomo_run_name"])
+
+        def switch_run_mid_fill(*args, **kwargs):
+            # The user picks a different run while the (slow) cluster read is in flight.
+            DepositionSession.objects.filter(pk=owned_session.pk).update(aretomo_run_name="run002")
+            return {"filled": True, "session": {"acquisition": {}}, "reason": None}
+
+        c1, c2, c3 = self._patch_cluster()
+        with c1, c2, c3, mock.patch("depositions.services.autofill.run_autofill_init", side_effect=switch_run_mid_fill):
+            r = auth_client.post(self._url(owned_session))
+
+        assert r.status_code == 400, r.content
+        assert "run changed" in r.json()["detail"].lower()
+        assert not TiltseriesMetadata.objects.filter(session=owned_session).exists()
+        owned_session.refresh_from_db()
+        assert owned_session.last_autofill_at is None
 
     def test_populates_instrument_from_tem(self, auth_client, owned_session):
         """Facility-record fields come from the session's Microscope/Camera."""
@@ -669,7 +693,7 @@ class TestAutoFill:
             c2,
             c3,
             mock.patch(
-                "depositions.views.run_autofill_init",
+                "depositions.services.autofill.run_autofill_init",
                 return_value={"filled": True, "session": {"acquisition": {}}, "reason": None},
             ),
         ):
@@ -703,7 +727,7 @@ class TestAutoFill:
             c2,
             c3,
             mock.patch(
-                "depositions.views.run_autofill_init",
+                "depositions.services.autofill.run_autofill_init",
                 return_value={"filled": True, "session": {"acquisition": {}}, "reason": None},
             ),
         ):
@@ -732,7 +756,7 @@ class TestAutoFill:
         init = {"filled": True, "session": {"acquisition": {}}, "reason": None}
 
         c1, c2, c3 = self._patch_cluster()
-        with c1, c2, c3, mock.patch("depositions.views.run_autofill_init", return_value=init):
+        with c1, c2, c3, mock.patch("depositions.services.autofill.run_autofill_init", return_value=init):
             auth_client.post(self._url(owned_session))
         assert TiltseriesMetadata.objects.get(session=owned_session).microscope_phase_plate == "Volta"
 
@@ -741,7 +765,7 @@ class TestAutoFill:
         msi.acquisition.save(update_fields=["phase_plate_used"])
 
         c1, c2, c3 = self._patch_cluster()
-        with c1, c2, c3, mock.patch("depositions.views.run_autofill_init", return_value=init):
+        with c1, c2, c3, mock.patch("depositions.services.autofill.run_autofill_init", return_value=init):
             auth_client.post(self._url(owned_session))
         assert TiltseriesMetadata.objects.get(session=owned_session).microscope_phase_plate == ""
 
@@ -774,7 +798,7 @@ class TestAutoFill:
             c2,
             c3,
             mock.patch(
-                "depositions.views.run_autofill_init",
+                "depositions.services.autofill.run_autofill_init",
                 return_value={"filled": True, "session": {"acquisition": {}}, "reason": None},
             ),
         ):
@@ -802,7 +826,7 @@ class TestAutoFill:
             c2,
             c3,
             mock.patch(
-                "depositions.views.run_autofill_init",
+                "depositions.services.autofill.run_autofill_init",
                 return_value={"filled": True, "session": {"acquisition": {}}, "reason": None},
             ),
         ):
@@ -835,7 +859,7 @@ class TestAutoFill:
             c2,
             c3,
             mock.patch(
-                "depositions.views.run_autofill_init",
+                "depositions.services.autofill.run_autofill_init",
                 return_value={"filled": True, "session": raw, "reason": None},
             ),
         ):
@@ -872,7 +896,8 @@ class TestAutoFill:
             c2,
             c3,
             mock.patch(
-                "depositions.views.run_autofill_init", return_value={"filled": True, "session": raw, "reason": None}
+                "depositions.services.autofill.run_autofill_init",
+                return_value={"filled": True, "session": raw, "reason": None},
             ),
         ):
             return auth_client.post(self._url(session))
@@ -918,7 +943,7 @@ class TestAutoFill:
             c2,
             c3,
             mock.patch(
-                "depositions.views.run_autofill_init",
+                "depositions.services.autofill.run_autofill_init",
                 return_value={"filled": True, "session": raw, "reason": None},
             ),
         ):
@@ -932,13 +957,15 @@ class TestAutoFill:
         # Runs are stored as "001" but the cluster dir is "run001" - the view must prefix it.
         owned_session.aretomo_run_name = "001"
         owned_session.save(update_fields=["aretomo_run_name"])
-        resolve = mock.patch("depositions.views.resolve_review_path", return_value="/test/aretomo3/x/run001")
+        resolve = mock.patch(
+            "depositions.services.autofill.resolve_review_path", return_value="/test/aretomo3/x/run001"
+        )
         with (
-            mock.patch("depositions.views.deposition_cluster_id", return_value="cluster-a"),
-            mock.patch("depositions.views.Cluster"),
+            mock.patch("depositions.services.autofill.deposition_cluster_id", return_value="cluster-a"),
+            mock.patch("depositions.services.autofill.Cluster"),
             resolve as resolve_mock,
             mock.patch(
-                "depositions.views.run_autofill_init",
+                "depositions.services.autofill.run_autofill_init",
                 return_value={"filled": True, "session": {"acquisition": {}}, "reason": None},
             ),
         ):
@@ -963,7 +990,7 @@ class TestAutoFill:
             c2,
             c3,
             mock.patch(
-                "depositions.views.run_autofill_init",
+                "depositions.services.autofill.run_autofill_init",
                 return_value={"filled": False, "session": None, "reason": reason},
             ),
         ):
@@ -972,6 +999,23 @@ class TestAutoFill:
         detail = r.json()["detail"]
         assert "Metrics file not found" not in detail
         assert detail == expected
+
+    def test_path_resolution_failure_returns_public_502(self, auth_client, owned_session):
+        from stores.models import Cluster, PathType
+
+        owned_session.aretomo_run_name = "run001"
+        owned_session.save(update_fields=["aretomo_run_name"])
+        with (
+            mock.patch("depositions.services.autofill.deposition_cluster_id", return_value="cluster-a"),
+            mock.patch.object(Cluster.objects, "get"),
+            mock.patch("depositions.services.autofill.resolve_review_path", side_effect=PathType.DoesNotExist("path")),
+            mock.patch("depositions.services.autofill.run_autofill_init") as init,
+        ):
+            response = auth_client.post(self._url(owned_session))
+
+        assert response.status_code == 502
+        assert response.json() == {"detail": "Couldn't reach the cluster to auto-fill. Please try again."}
+        init.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -1867,7 +1911,7 @@ class TestMetadataLock:
                 format="multipart",
             )
         elif target == "autofill":
-            with mock.patch("depositions.views.run_autofill_init") as autofill:
+            with mock.patch("depositions.services.autofill.run_autofill_init") as autofill:
                 response = auth_client.post(f"{SESSIONS}{session.pk}/auto-fill/")
                 autofill.assert_not_called()
         else:
@@ -1943,9 +1987,9 @@ class TestMetadataLock:
             return {"filled": True, "session": {}}
 
         with (
-            mock.patch("depositions.views.deposition_cluster_id", return_value="lock-test"),
-            mock.patch("depositions.views.resolve_review_path", return_value="/tmp/run"),
-            mock.patch("depositions.views.run_autofill_init", side_effect=finish_after_prep_starts),
+            mock.patch("depositions.services.autofill.deposition_cluster_id", return_value="lock-test"),
+            mock.patch("depositions.services.autofill.resolve_review_path", return_value="/tmp/run"),
+            mock.patch("depositions.services.autofill.run_autofill_init", side_effect=finish_after_prep_starts),
         ):
             response = auth_client.post(f"{SESSIONS}{session.pk}/auto-fill/")
         assert response.status_code == 409
@@ -1994,3 +2038,23 @@ def test_dataset_exposes_ontology_patterns_used_by_its_validators(auth_client, o
     for rule in rules["annotation_objects"].values():
         ANNOTATION_OBJECT_VALIDATOR(rule["example"])
         assert re.search(rule["pattern"], rule["example"])
+
+
+@pytest.mark.django_db
+def test_dataset_responses_advertise_the_rules_used_for_sample_validation(auth_client, owned_session):
+    from cryo_grids.models import SAMPLE_TYPE_CHOICES
+
+    url = f"{DATASETS}{owned_session.dataset_id}/"
+    response = auth_client.get(url)
+    assert response.status_code == 200
+    requirements = response.json()["sample_type_requirements"]
+    assert set(requirements) == set(dict(SAMPLE_TYPE_CHOICES))
+    assert requirements["in_vitro"] == {"organism_required": False, "required_bio_field": None}
+    assert requirements["cell_line"] == {"organism_required": True, "required_bio_field": "cell_strain"}
+
+    response = auth_client.patch(url, {"sample": {"sample_type": "cell_line"}}, format="json")
+    assert response.status_code == 200, response.content
+    data = response.json()
+    assert data["sample_type_requirements"] == requirements
+    assert "Organism name and a positive NCBI Taxonomy ID are required." in data["metadata_issues"]
+    assert "Cell strain needs both a name and an ontology ID." in data["metadata_issues"]

@@ -11,6 +11,8 @@ from tem.models import MsiSession
 from processes.models import (
     DirectorySummary,
     FilesystemSurvey,
+    Pipe,
+    PipeInPlan,
     ProcPlan,
     ProcRun,
     ProcSoftware,
@@ -67,6 +69,14 @@ def make_dir(survey):
         )
 
     return _make
+
+
+def plan_for(software, name):
+    """A one-step plan running `software`, wired as the real plans are: no display_name."""
+    plan = ProcPlan.objects.create(name=name)
+    pipe = Pipe.objects.create(name=f"{name}_j1", software=software)
+    PipeInPlan.objects.create(name=f"{name}-step", plan=plan, step=1, pipe=pipe)
+    return plan
 
 
 def leaves_by_key(survey):
@@ -249,10 +259,12 @@ class TestLinkResolution:
         One session with `run001` under two plans
         """
         session = MsiSession.objects.create(name="26mar02a", session_plan=session_plan)
-        aretomo_plan = ProcPlan.objects.create(name="czii-live", display_name="aretomo3")
-        denoise_plan = ProcPlan.objects.create(name="czii-denoise", display_name="denoise")
-        aretomo_run = ProcRun.objects.create(name="run001", msi_session=session, proc_plan=aretomo_plan)
-        denoise_run = ProcRun.objects.create(name="run001", msi_session=session, proc_plan=denoise_plan)
+        aretomo_run = ProcRun.objects.create(
+            name="run001", msi_session=session, proc_plan=plan_for(software.get(name="aretomo3"), "czii-live")
+        )
+        denoise_run = ProcRun.objects.create(
+            name="run001", msi_session=session, proc_plan=plan_for(software.get(name="denoise"), "czii-denoise")
+        )
 
         make_dir(f"{BASE}/aretomo3/26mar02a/run001", size=100)
         make_dir(f"{BASE}/denoise/26mar02a/run001", size=200)
@@ -262,6 +274,29 @@ class TestLinkResolution:
 
         assert leaves[("aretomo3", "26mar02a", "run001")].proc_run_id == aretomo_run.pk
         assert leaves[("denoise", "26mar02a", "run001")].proc_run_id == denoise_run.pk
+
+    def test_lone_run_of_another_software_is_not_linked(self, survey, software, make_dir, session_plan):
+        """`denoise/run001` on disk, but only aretomo3 has a `run001` record."""
+        session = MsiSession.objects.create(name="26mar02a", session_plan=session_plan)
+        ProcRun.objects.create(
+            name="run001", msi_session=session, proc_plan=plan_for(software.get(name="aretomo3"), "czii-live")
+        )
+        make_dir(f"{BASE}/denoise/26mar02a/run001")
+
+        build_storage_tree(survey)
+
+        assert StorageRunSummary.objects.get(survey=survey).proc_run_id is None
+
+    def test_run_links_through_storage_dirname(self, survey, software, make_dir, session_plan):
+        """copick-import writes into `copick`, not a folder of its own name."""
+        session = MsiSession.objects.create(name="26mar02a", session_plan=session_plan)
+        importer = ProcSoftware.objects.create(name="copick-import", version="test", storage_dirname="copick")
+        run = ProcRun.objects.create(name="run001", msi_session=session, proc_plan=plan_for(importer, "copick-import"))
+        make_dir(f"{BASE}/copick/26mar02a/run001")
+
+        build_storage_tree(survey)
+
+        assert StorageRunSummary.objects.get(survey=survey).proc_run_id == run.pk
 
     def test_on_disk_run_with_no_record_stays_visible(self, survey, software, make_dir, session_plan):
         MsiSession.objects.create(name="26mar02a", session_plan=session_plan)

@@ -7,7 +7,14 @@ import { Alert, Box, IconButton, Stack, MenuItem, TextField, Tooltip, Typography
 
 import { updateDataset } from '../../services/depositionApi';
 import { depositionKeys } from '../../queryKeys';
-import { type AuthorRef, type CrossRef, type Dataset, type DatasetFunding, type DatasetSample } from '../../types';
+import {
+  type AuthorRef,
+  type CrossRef,
+  type Dataset,
+  type DatasetFunding,
+  type DatasetSample,
+  type SampleMetadataRequirements,
+} from '../../types';
 import { type AutoSaveState, useDraftAutoSave } from '../../hooks/useDraftAutoSave';
 import { useDeposition } from '../../hooks/useDeposition';
 import { CrossReferencesEditor } from '../../depositions/CrossReferencesEditor';
@@ -15,7 +22,7 @@ import { READ_ONLY_FIELDS_SX } from '../../components/readOnlyStyles';
 import { Authors } from './sections/Authors';
 import { BasicDetails } from './sections/BasicDetails';
 import { BiologicalClassification } from './sections/BiologicalClassification';
-import { bioRequirements, isRequiredBioFieldMet } from './sections/bioRequirements';
+import { isRequiredBioFieldMet } from './sections/bioRequirements';
 import { Funding } from './sections/Funding';
 import { Organism } from './sections/Organism';
 import { mergePreparation } from './preparation';
@@ -99,6 +106,8 @@ const NAV: NavItem[] = [
   { key: 'authors', label: 'Authors', required: true },
   { key: 'funding', label: 'Funding & references', required: false },
 ];
+
+const NO_SAMPLE_REQUIREMENTS: SampleMetadataRequirements = { organism_required: false, required_bio_field: null };
 
 export function DatasetForm({
   dataset,
@@ -189,7 +198,9 @@ export function DatasetForm({
 
   const addCrossRef = () => set('crossRefs', [...form.crossRefs, { type: 'publication', value: '' }]);
 
-  const req = bioRequirements(form.sample.sample_type);
+  const rules = dataset.sample_type_requirements;
+  const requirements = rules?.[form.sample.sample_type ?? ''] ?? NO_SAMPLE_REQUIREMENTS;
+  const { organism_required: organismRequired, required_bio_field: requiredBioField } = requirements;
   const authors = form.is_authors_same_as_deposition ? depositionAuthors : form.authors;
   const authorCount = authors?.length;
   const awaitingAuthors = form.is_authors_same_as_deposition && depositionAuthorCount === undefined;
@@ -198,7 +209,7 @@ export function DatasetForm({
   useEffect(() => {
     reportBlocking?.(readOnly ? 0 : issues.length + Number(awaitingAuthors || validationPending));
   }, [issues.length, awaitingAuthors, validationPending, readOnly, reportBlocking]);
-  const bioMet = isRequiredBioFieldMet(form.sample, req);
+  const bioMet = isRequiredBioFieldMet(form.sample, requiredBioField);
   const organismMet = !!form.sample.organism_name?.trim() && form.sample.organism_taxid != null;
 
   // Any biological-classification field the user actually filled (optional counts only if filled).
@@ -214,8 +225,8 @@ export function DatasetForm({
   ].some((v) => !!v?.trim());
 
   const nav = NAV.map((n) => {
-    if (n.key === 'organism') return { ...n, required: req.organismRequired };
-    if (n.key === 'bioclass') return { ...n, required: req.requiredBioField != null };
+    if (n.key === 'organism') return { ...n, required: organismRequired };
+    if (n.key === 'bioclass') return { ...n, required: requiredBioField != null };
     return n;
   });
 
@@ -223,7 +234,7 @@ export function DatasetForm({
     basic: !!form.title.trim() && !!form.description.trim(),
     sample: !!form.sample.sample_type,
     organism: organismMet,
-    bioclass: req.requiredBioField ? bioMet : bioHasContent,
+    bioclass: requiredBioField ? bioMet : bioHasContent,
     authors: (authorCount ?? 0) > 0,
     funding:
       form.funding.some((f) => !!f.funding_agency_name?.trim() || !!f.grant_id?.trim()) ||
@@ -231,10 +242,10 @@ export function DatasetForm({
   };
   const subLabel = (key: string): string => {
     if (key === 'bioclass') {
-      if (!req.requiredBioField) return bioHasContent ? 'Complete' : 'Optional';
+      if (!requiredBioField) return bioHasContent ? 'Complete' : 'Optional';
       return bioMet ? 'Complete' : 'Required';
     }
-    if (key === 'organism' && !req.organismRequired) return organismMet ? 'Complete' : 'Optional';
+    if (key === 'organism' && !organismRequired) return organismMet ? 'Complete' : 'Optional';
     if (key === 'authors') return form.is_authors_same_as_deposition ? 'Deposition authors' : 'Custom';
     if (key === 'funding') return `${form.funding.length} ${form.funding.length === 1 ? 'entry' : 'entries'}`;
     return done[key] ? 'Complete' : 'Incomplete';
@@ -352,6 +363,7 @@ export function DatasetForm({
 
           <Sample
             sampleType={form.sample.sample_type ?? ''}
+            requirements={rules ? requirements : undefined}
             samplePreparation={form.sample_preparation}
             gridPreparation={form.grid_preparation}
             otherSetup={form.other_setup}
@@ -370,7 +382,7 @@ export function DatasetForm({
             organismTaxid={form.sample.organism_taxid ?? null}
             onChangeOrganismName={(v) => setSample('organism_name', v)}
             onChangeOrganismTaxid={(v) => setSample('organism_taxid', v)}
-            taxidRequired={req.organismRequired}
+            taxidRequired={organismRequired}
             readOnly={readOnly}
             innerRef={(el) => {
               refs.current.organism = el;
@@ -380,7 +392,7 @@ export function DatasetForm({
           <BiologicalClassification
             ontologyPatterns={dataset.ontology_patterns?.fields}
             sample={form.sample}
-            requiredBioField={req.requiredBioField}
+            requiredBioField={requiredBioField}
             assayLabel={form.assay_label}
             assayOntologyId={form.assay_ontology_id}
             onChangeSample={setSample}
