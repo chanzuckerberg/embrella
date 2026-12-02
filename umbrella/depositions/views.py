@@ -418,6 +418,16 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
             return Response({"detail": error.public_message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(DatasetJobSerializer(job, context=self.get_serializer_context()).data)
 
+    @action(detail=True, methods=["post"], url_path="restart-syncer")
+    def restart_syncer(self, request, pk=None):
+        from .services.submit import restart_dataset_syncer
+
+        try:
+            job = restart_dataset_syncer(self.get_object())
+        except SubmissionValidationError as error:
+            return Response({"detail": error.public_message}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(DatasetJobSerializer(job, context=self.get_serializer_context()).data)
+
     @action(detail=True, methods=["post"], url_path="cancel-upload")
     def cancel_upload(self, request, pk=None):
         from .services.submit import cancel_dataset_upload

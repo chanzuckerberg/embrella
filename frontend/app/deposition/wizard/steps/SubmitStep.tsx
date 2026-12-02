@@ -364,7 +364,13 @@ function WarningsList({ warnings, blocking }: { warnings: ValidationWarning[]; b
 }
 
 export function SubmitStep({ dataset, readOnly }: StepProps) {
-  const { submit, push, cancel: cancelUpload, reserveIds } = useSubmitFlow(dataset.id, dataset.deposition);
+  const {
+    submit,
+    push,
+    cancel: cancelUpload,
+    reserveIds,
+    restartSyncer,
+  } = useSubmitFlow(dataset.id, dataset.deposition);
   // A failed reservation leaves a draft with no ID; it can't be submitted until one is reserved.
   const missingIds = dataset.dataset_id == null || dataset.deposition_id == null;
   const [cancelJobId, setCancelJobId] = useState<string | null>(null);
@@ -770,13 +776,35 @@ export function SubmitStep({ dataset, readOnly }: StepProps) {
             restricted={dataset.is_owner === false}
           />
           {isActiveJobPhase(state) && (
-            <Alert
-              severity="info"
-              sx={{ p: '16px 20px', border: '1px solid', borderColor: 'divider', borderRadius: '8px' }}
-            >
-              You can close this tab. The running cluster job will continue; return to My Submissions to check its
-              status.
-            </Alert>
+            <Stack spacing="12px">
+              <Alert
+                severity="info"
+                sx={{ p: '16px 20px', border: '1px solid', borderColor: 'divider', borderRadius: '8px' }}
+              >
+                You can close this tab. The running cluster job will continue; return to My Submissions to check its
+                status.
+              </Alert>
+              {!readOnly && (
+                <Box>
+                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                    Restart the status check.
+                  </Typography>
+                  <Button
+                    sdsType="secondary"
+                    sdsStyle="outline"
+                    disabled={restartSyncer.isPending}
+                    onClick={() => restartSyncer.mutate()}
+                  >
+                    {restartSyncer.isPending ? 'Restarting…' : 'Restart syncer'}
+                  </Button>
+                  {restartSyncer.isError && (
+                    <Alert severity="error" sx={{ mt: '12px' }}>
+                      {(restartSyncer.error as Error).message}
+                    </Alert>
+                  )}
+                </Box>
+              )}
+            </Stack>
           )}
         </Stack>
       </Box>

@@ -1,9 +1,13 @@
 """Tests for the deposition completion syncer task."""
 
 import pytest
+from django.contrib.auth.models import User
+from rest_framework.test import APIClient
 
 from depositions import tasks
 from depositions.models import Dataset, DatasetJob, Deposition
+
+DATASETS = "/depositions/v1/datasets/"
 
 
 class FakeSyncer:
@@ -312,3 +316,28 @@ def test_failed_prep_does_not_read_validation(patched, monkeypatch):
     tasks.run_deposition_job_syncer(job.pk, "prep", "cluster-a", "123")
     job.refresh_from_db()
     assert job.state == "failed" and job.validation is None
+
+
+@pytest.mark.django_db
+def test_restart_syncer_advances_a_stuck_job_without_resubmitting(patched, monkeypatch):
+    # POST .../restart-syncer/ on a prep job whose cluster job already COMPLETED but whose chain died.
+    job = _job("prep_running", prep_slurm_job_id="555", cluster_id="cluster-a")
+    polled = []
+
+    def run_inline(_path, *args, **kwargs):
+        polled.append(args)
+        return tasks.run_deposition_job_syncer(*args)
+
+    # Run the restarted poller inline instead of enqueuing it to Django-Q.
+    monkeypatch.setattr(tasks, "async_task", run_inline)
+
+    client = APIClient()
+    client.force_login(User.objects.create_user(username="alice@example.com", password="pw"))
+    resp = client.post(f"{DATASETS}{job.dataset_id}/restart-syncer/")
+
+    assert resp.status_code == 200, resp.content
+    job.refresh_from_db()
+    assert job.state == "prep_completed"
+    # Re-polled the existing attempt; no new SLURM job was submitted.
+    assert polled == [(job.id, "prep", "cluster-a", "555")]
+    assert job.prep_slurm_job_id == "555"
