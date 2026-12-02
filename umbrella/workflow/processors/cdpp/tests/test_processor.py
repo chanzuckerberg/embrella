@@ -317,6 +317,44 @@ def test_relaunch_resumes_the_same_runs(fake_cluster, cdpp_step, cdpp_run, test_
     assert ProcRun.objects.exclude(proc_plan__name="czii-cdpp").count() == 3
 
 
+def _links(run):
+    return {
+        (link.role, link.linked_run.proc_plan.name, link.linked_run.name)
+        for link in run.links.select_related("linked_run__proc_plan")
+    }
+
+
+@pytest.mark.django_db
+def test_execute_links_the_input_and_every_tree(fake_cluster, cdpp_step, cdpp_run, test_user, test_msi_session):
+    _tree_run("czii-live", test_msi_session, "run001")
+
+    _execute(cdpp_step, cdpp_run, test_user, "4242")
+
+    assert _links(cdpp_run) == {
+        ("input", "czii-live", "run001"),
+        ("output", "czii-miss-alignment", "run001"),
+        ("output", "czii-isonet2", "run001"),
+        ("output", "czii-copick", "run001"),
+    }
+
+
+@pytest.mark.django_db
+def test_relaunch_adds_no_duplicate_links(fake_cluster, cdpp_step, cdpp_run, test_user, test_msi_session):
+    _tree_run("czii-live", test_msi_session, "run001")
+
+    _execute(cdpp_step, cdpp_run, test_user, "5001")
+    _execute(cdpp_step, cdpp_run, test_user, "5002")
+
+    assert cdpp_run.links.count() == 4
+
+
+@pytest.mark.django_db
+def test_unrecorded_aretomo3_run_gets_no_input_link(fake_cluster, cdpp_step, cdpp_run, test_user):
+    _execute(cdpp_step, cdpp_run, test_user, "4242")
+
+    assert {role for role, _, _ in _links(cdpp_run)} == {"output"}
+
+
 # Registration
 
 
