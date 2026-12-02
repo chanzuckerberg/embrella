@@ -226,8 +226,8 @@ def _search_q(terms):
 @extend_schema_view(
     list=extend_schema(
         summary="List submissions (depositions with nested datasets)",
-        description="Paginated table with one row per deposition. The `q` filter categories `scope` and `status` "
-        "accept `mine` and `draft`, `syncing`, `pushed`, or `failed`, respectively.",
+        description="Paginated table with one row per deposition. `q` filter categories — "
+        "`scope`: `mine`; `status`: `draft`, `syncing`, `pushed`, `failed`.",
     ),
 )
 class SubmissionsViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
