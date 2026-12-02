@@ -9,6 +9,17 @@ import { FilterConfig } from '@app/common/types/filter';
  */
 export type StorageStatus = 'unset' | 'preserve' | 'delete' | 'review' | 'mixed';
 
+/** How a linked run relates to this one, seen from this run. */
+export type RunLinkDirection = 'uses' | 'produces' | 'used_by' | 'produced_by';
+
+/** Another run this one read or produced, e.g. cdpp run007 `uses` aretomo3 run001. */
+export interface StorageRunLink {
+  direction: RunLinkDirection;
+  /** The linked run's software folder. */
+  software: string;
+  runName: string;
+}
+
 /**
  * One leaf of the storage tree: a run directory, or the session root when files
  * sit directly under the session folder.
@@ -20,6 +31,8 @@ export interface StorageRunRow {
   run: { id: number | null; name: string };
   software: string;
   procRunId: number | null;
+  /** Empty when no ProcRun matches, or the run has no links. */
+  links: StorageRunLink[];
   directoryCount: number;
   fileCount: number;
   totalSizeBytes: number;

@@ -142,6 +142,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "umbrella.middleware.TokenAuthMiddleware",  # Bearer emb_… → bot user; before history/login checks
     "simple_history.middleware.HistoryRequestMiddleware",  # Stamps history rows with request.user
     "allauth.account.middleware.AccountMiddleware",
     "umbrella.middleware.APIAuthenticationMiddleware",
@@ -171,7 +172,7 @@ TEMPLATES = [
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.BasicAuthentication",
+        "accounts.authentication.TokenFromMiddleware",
         "rest_framework.authentication.SessionAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
@@ -197,6 +198,8 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "API documentation for Embrella project",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": True,
+    # Redoc 3 dropped auto-init of the <redoc> tag used by drf-spectacular's template
+    "REDOC_DIST": "https://cdn.jsdelivr.net/npm/redoc@2",
     # Several models have a `status` field with different choice sets, this helps differentiate
     "ENUM_NAME_OVERRIDES": {
         "PreserveStatusEnum": "processes.models.DirectorySummary.PRESERVE_STATUS_CHOICES",
@@ -357,11 +360,15 @@ FILESERVER_ALLOWED_HOSTS = [h.rstrip("/") for h in _env_list("FILESERVER_ALLOWED
 FILESERVER_INTERNAL_BASE_URL = os.environ.get("FILESERVER_INTERNAL_BASE_URL", "")
 
 AUTHENTICATION_BACKENDS = [
-    "django.contrib.auth.backends.ModelBackend",
-    "allauth.account.auth_backends.AuthenticationBackend",
+    # Django and allauth password backends, refusing bots
+    "accounts.authentication.HumanModelBackend",
+    "accounts.authentication.HumanAllauthBackend",
     # Object-level permissions only; never authenticates.
     "guardian.backends.ObjectPermissionBackend",
 ]
+
+# Extension scopes grantable on API tokens but checked only by other services, e.g. "ai:agents:report"
+TOKEN_EXTRA_SCOPES = _env_list("TOKEN_EXTRA_SCOPES")
 
 # Skip guardian's AnonymousUser row; LoginRequiredMiddleware blocks anonymous access.
 ANONYMOUS_USER_NAME = None

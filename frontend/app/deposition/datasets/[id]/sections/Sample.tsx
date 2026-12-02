@@ -3,7 +3,7 @@
 import { Icon } from '@czi-sds/components';
 import { IconButton, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material';
 
-import { bioRequirements } from './bioRequirements';
+import type { SampleMetadataRequirements } from '../../../types';
 import { BIO_ROWS } from './bioClassificationRows';
 import { SectionCard } from './SectionCard';
 
@@ -22,6 +22,7 @@ const SAMPLE_TYPES: Record<string, string> = {
 
 export function Sample({
   sampleType,
+  requirements,
   samplePreparation,
   gridPreparation,
   otherSetup,
@@ -33,6 +34,7 @@ export function Sample({
   innerRef,
 }: {
   sampleType: string;
+  requirements?: SampleMetadataRequirements;
   samplePreparation: string;
   gridPreparation: string;
   otherSetup: string;
@@ -43,11 +45,11 @@ export function Sample({
   readOnly: boolean;
   innerRef: (el: HTMLDivElement | null) => void;
 }) {
-  const requirements = bioRequirements(sampleType);
-  const requiredLabel = BIO_ROWS.find((row) => row.key === requirements.requiredBioField)?.label;
-  const requiredParts = [requirements.organismRequired ? 'organism ID' : null, requiredLabel].filter(Boolean);
+  const requiredLabel = BIO_ROWS.find((row) => row.key === requirements?.required_bio_field)?.label;
+  const requiredParts = [requirements?.organism_required ? 'organism ID' : null, requiredLabel].filter(Boolean);
   let shortGuidance = 'Organism and classification optional.';
   if (!sampleType) shortGuidance = 'Sets which organism and classification fields are required.';
+  else if (!requirements) shortGuidance = 'Requirements are checked after saving.';
   else if (requiredParts.length) shortGuidance = `Requires ${requiredParts.join(' and ')}.`;
   const fullGuidance = sampleType
     ? (SAMPLE_TYPES[sampleType] ?? sampleType)

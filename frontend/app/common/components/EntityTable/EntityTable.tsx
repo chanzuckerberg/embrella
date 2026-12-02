@@ -36,6 +36,10 @@ interface EntityTableProps<T> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   getSubRows?: (row: any) => any[] | undefined;
   renderSubRow?: (row: Row<T>) => React.ReactNode;
+
+  /** Grouped layout: each row is a full-width band with its children as rows beneath. You render the rows and handle collapsing. */
+  renderGroupHeader?: (row: Row<T>) => React.ReactNode;
+  renderInlineSubRow?: (row: Row<T>, parentRow: Row<T>) => React.ReactNode;
   onRowCountChange?: (rowCount: number) => void;
   /**
    * Bump to re-read the current page. Unlike remounting the table this keeps
@@ -95,6 +99,8 @@ export const EntityTable = <T extends EntityDataTypes>({
   enableRowSelection = false,
   getSubRows,
   renderSubRow,
+  renderGroupHeader,
+  renderInlineSubRow,
   onRowCountChange,
   refetchSignal,
 }: EntityTableProps<T>): React.JSX.Element => {
@@ -165,6 +171,18 @@ export const EntityTable = <T extends EntityDataTypes>({
 
               const isExpanded = row.getIsExpanded();
               const canExpand = row.getCanExpand();
+
+              if (renderGroupHeader) {
+                return (
+                  <Fragment key={row.id}>
+                    {renderGroupHeader(row)}
+                    {renderInlineSubRow &&
+                      row.subRows.map((subRow) => (
+                        <Fragment key={subRow.id}>{renderInlineSubRow(subRow, row)}</Fragment>
+                      ))}
+                  </Fragment>
+                );
+              }
 
               return (
                 <Fragment key={row.id}>

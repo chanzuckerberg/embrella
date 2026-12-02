@@ -27,7 +27,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from django.utils import timezone
 from jinja2 import Environment, FileSystemLoader
-from processes.models import JobLog, PipeExecution, PipeInPlan, ProcPlan, ProcRun
+from processes.models import JobLog, LinkRole, PipeExecution, PipeInPlan, ProcPlan, ProcRun
+from processes.services.run_links import link_runs
 from stores.paths import resolve_dir
 
 from common import clusterio
@@ -57,6 +58,8 @@ TREE_PLANS = {
 # publish_aretomo3: the round-trip variant the pipeline publishes, and the tree it publishes into.
 PUBLISH_VARIANT = "aretomo_recon_from_warp_global"
 PUBLISH_TREE = "aretomo3"
+# AreTomo3 runs, the cdpp input among them, are recorded under the aretomo3 tree's plan.
+ARETOMO3_PLAN = TREE_PLANS[PUBLISH_TREE]
 _SUBMITTED_JOB = re.compile(r"Submitted batch job (\d+)")
 
 # Shown in a preview, where nothing has been reserved yet.
@@ -325,6 +328,11 @@ class CdppProcessor(BaseProcessor):
         }
         own.save(update_fields=["parameters", "updated_at"])
 
+        try:
+            self._link_runs(run_context, own.parameters, trees)
+        except Exception as e:
+            logger.error(f"cdpp job {job_id}: could not link {run_context.run_number} to its input and trees: {e}")
+
         for name, tree in trees.items():
             try:
                 if name == PUBLISH_TREE:
@@ -339,6 +347,24 @@ class CdppProcessor(BaseProcessor):
             run_context=run_context,
             job_id=job_id,
         )
+
+    def _link_runs(self, run_context: RunContext, params: Dict[str, Any], trees: Dict[str, Any]) -> None:
+        """
+        Link the cdpp run to the AreTomo3 run it reads and the tree runs it writes.
+
+        e.g. run007 -input-> aretomo3 run001, run007 -output-> isonet2 run004.
+        An AreTomo3 run with no record (made outside Embrella) gets no input link.
+        """
+        session = run_context.msi_session
+
+        inputs = ProcRun.objects.filter(proc_plan__name=ARETOMO3_PLAN, msi_session=session, name=params["aretomo_run"])
+        link_runs(run_context.proc_run, LinkRole.INPUT, inputs[:1])
+
+        outputs = [
+            ProcRun.objects.filter(proc_plan__name=tree["plan"], msi_session=session, name=tree["run"]).first()
+            for tree in trees.values()
+        ]
+        link_runs(run_context.proc_run, LinkRole.OUTPUT, [run for run in outputs if run is not None])
 
     def _record_tree(
         self,

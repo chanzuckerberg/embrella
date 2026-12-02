@@ -1031,6 +1031,40 @@ class TestManualSaveStampsAlignment:
 class TestDatasetLoadsSessionMetadata:
     """Dataset GET must return saved session metadata so the wizard reloads edits on reopen"""
 
+    @pytest.mark.parametrize("method", ["get", "patch"])
+    def test_dataset_response_query_count_stays_flat_as_sessions_grow(self, auth_client, owned_session, method):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from tem.models import MsiSession
+
+        from depositions.models import DepositionSession
+
+        url = f"{DATASETS}{owned_session.dataset_id}/"
+
+        def read_response():
+            if method == "patch":
+                return auth_client.patch(url, {"title": "Updated"}, format="json")
+            return auth_client.get(url)
+
+        with CaptureQueriesContext(connection) as few:
+            response = read_response()
+        assert response.status_code == 200
+        assert len(response.json()["sessions"]) == 1
+
+        names = {owned_session.msi_session.name}
+        for i in range(5):
+            session = MsiSession.objects.create(
+                name=f"extra-session-{i}", session_plan_id=owned_session.msi_session.session_plan_id
+            )
+            DepositionSession.objects.create(dataset_id=owned_session.dataset_id, msi_session=session)
+            names.add(session.name)
+
+        with CaptureQueriesContext(connection) as many:
+            response = read_response()
+        assert response.status_code == 200
+        assert {session["msi_session_name"] for session in response.json()["sessions"]} == names
+        assert len(many) == len(few), f"query count grew with session count: {len(few)} -> {len(many)}"
+
     def test_dataset_get_includes_saved_metadata(self, auth_client, owned_session):
         from django.utils import timezone
 
@@ -1384,6 +1418,7 @@ class TestPreparationSources:
             notes="This is a default grid when no corresponding grid information available in the database.",
             blot_time=6,
             freezing_session=freezing,
+            is_placeholder=True,
         )
         msi = owned_session.msi_session
         msi.grid = grid
@@ -1934,3 +1969,23 @@ def test_dataset_response_reports_preparation_issues_without_preventing_draft_sa
     response = auth_client.patch(f"{DATASETS}{dataset['id']}/", {"assay_label": "Microscopy"}, format="json")
     assert response.status_code == 200
     assert response.json()["metadata_issues"] == ["Assay needs both a name and an ontology ID."]
+
+
+@pytest.mark.django_db
+def test_dataset_responses_advertise_the_rules_used_for_sample_validation(auth_client, owned_session):
+    from cryo_grids.models import SAMPLE_TYPE_CHOICES
+
+    url = f"{DATASETS}{owned_session.dataset_id}/"
+    response = auth_client.get(url)
+    assert response.status_code == 200
+    requirements = response.json()["sample_type_requirements"]
+    assert set(requirements) == set(dict(SAMPLE_TYPE_CHOICES))
+    assert requirements["in_vitro"] == {"organism_required": False, "required_bio_field": None}
+    assert requirements["cell_line"] == {"organism_required": True, "required_bio_field": "cell_strain"}
+
+    response = auth_client.patch(url, {"sample": {"sample_type": "cell_line"}}, format="json")
+    assert response.status_code == 200, response.content
+    data = response.json()
+    assert data["sample_type_requirements"] == requirements
+    assert "Organism name and a positive NCBI Taxonomy ID are required." in data["metadata_issues"]
+    assert "Cell strain needs both a name and an ontology ID." in data["metadata_issues"]

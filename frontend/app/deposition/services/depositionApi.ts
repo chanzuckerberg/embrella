@@ -17,6 +17,7 @@ import type {
   Institution,
   JobLogs,
   Person,
+  SubmissionCounts,
   SubmissionList,
   SubmitResponse,
 } from '../types';
@@ -83,6 +84,12 @@ export async function fetchPeopleByIds(ids: number[]): Promise<Person[]> {
 export async function fetchSubmissions(scope?: 'mine'): Promise<SubmissionList> {
   const query = scope ? `?scope=${scope}` : '';
   return parse(await fetchResource(url(`${API.DEPOSITIONS}${query}`)));
+}
+
+export async function fetchSubmissionCounts(scope?: 'mine'): Promise<SubmissionCounts> {
+  // Counts ignore the tab and search; only "Only Mine" narrows them.
+  const q = scope ? `?q=${encodeURIComponent(JSON.stringify([{ category: 'scope', value: [scope] }]))}` : '';
+  return parse(await fetchResource(url(`${API.SUBMISSIONS_COUNTS}${q}`)));
 }
 
 export async function fetchDeposition(id: number): Promise<Deposition> {

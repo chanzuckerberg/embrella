@@ -7,6 +7,7 @@ from stores.models import Cluster
 
 from processes.models import DirectorySummary, FilesystemSurvey, StorageDecision, format_bytes
 from processes.services.decisions import covered_leaves
+from processes.services.run_links import LinkDirection
 
 
 class StorageSessionRefSerializer(serializers.Serializer):
@@ -31,6 +32,14 @@ class UserRefSerializer(serializers.Serializer):
     fullName = serializers.CharField()
 
 
+class RunLinkSerializer(serializers.Serializer):
+    """A linked run, seen from this run, e.g. {direction: "uses", software: "aretomo3", runName: "run001"}."""
+
+    direction = serializers.ChoiceField(choices=[direction.value for direction in LinkDirection])
+    software = serializers.CharField(help_text="The linked run's software folder.")
+    runName = serializers.CharField(source="run_name")
+
+
 class StorageRunSerializer(serializers.Serializer):
     """
     a run directory, or the session root.
@@ -47,6 +56,10 @@ class StorageRunSerializer(serializers.Serializer):
         source="proc_run_id",
         allow_null=True,
         help_text="Null when no ProcRun record matches this directory.",
+    )
+    links = RunLinkSerializer(
+        many=True,
+        help_text="Runs this one read, produced, or was read or produced by. Empty when unlinked.",
     )
     directoryCount = serializers.IntegerField(
         source="directory_count",

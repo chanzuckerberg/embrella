@@ -1,5 +1,8 @@
 export type DatasetStatus = 'draft' | 'syncing' | 'pushed' | 'failed';
 
+// The filters this table sends in the q param.
+export type DepositionFilterCategory = 'status' | 'scope' | 'search';
+
 export interface AuthorRef {
   author_id: number; // soft-ref to People.Person
   is_primary: boolean;
@@ -238,8 +241,17 @@ export interface PreparationSource {
   sample: DatasetSample;
 }
 
+export type RequiredBioField = 'tissue' | 'cell_type' | 'cell_strain' | 'cell_component' | null;
+
+export interface SampleMetadataRequirements {
+  organism_required: boolean;
+  required_bio_field: RequiredBioField;
+}
+
 export interface Dataset {
   metadata_issues: string[];
+  // Sent with the wizard dataset response.
+  sample_type_requirements?: Record<string, SampleMetadataRequirements>;
   preparation_sources?: PreparationSource[];
   id: number;
   deposition: number;
@@ -288,4 +300,10 @@ export interface Deposition {
 export interface SubmissionList {
   submissions: Deposition[];
   total_count: number;
+}
+
+export interface SubmissionCounts {
+  all: number;
+  by_status: Record<DatasetStatus, number>;
+  deposition_count: number;
 }
