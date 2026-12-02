@@ -1969,3 +1969,23 @@ def test_dataset_response_reports_preparation_issues_without_preventing_draft_sa
     response = auth_client.patch(f"{DATASETS}{dataset['id']}/", {"assay_label": "Microscopy"}, format="json")
     assert response.status_code == 200
     assert response.json()["metadata_issues"] == ["Assay needs both a name and an ontology ID."]
+
+
+@pytest.mark.django_db
+def test_dataset_responses_advertise_the_rules_used_for_sample_validation(auth_client, owned_session):
+    from cryo_grids.models import SAMPLE_TYPE_CHOICES
+
+    url = f"{DATASETS}{owned_session.dataset_id}/"
+    response = auth_client.get(url)
+    assert response.status_code == 200
+    requirements = response.json()["sample_type_requirements"]
+    assert set(requirements) == set(dict(SAMPLE_TYPE_CHOICES))
+    assert requirements["in_vitro"] == {"organism_required": False, "required_bio_field": None}
+    assert requirements["cell_line"] == {"organism_required": True, "required_bio_field": "cell_strain"}
+
+    response = auth_client.patch(url, {"sample": {"sample_type": "cell_line"}}, format="json")
+    assert response.status_code == 200, response.content
+    data = response.json()
+    assert data["sample_type_requirements"] == requirements
+    assert "Organism name and a positive NCBI Taxonomy ID are required." in data["metadata_issues"]
+    assert "Cell strain needs both a name and an ontology ID." in data["metadata_issues"]
