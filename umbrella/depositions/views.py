@@ -442,6 +442,14 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
             job = reset_preparation(self.get_object())
         return Response(DatasetJobSerializer(job, context=self.get_serializer_context()).data)
 
+    @action(detail=True, methods=["post"], url_path="restart-syncer")
+    def restart_syncer(self, request, pk=None):
+        from .services.submit import restart_dataset_syncer
+
+        with deposition_action_errors("restart syncer", pk):
+            job = restart_dataset_syncer(self.get_object())
+        return Response(DatasetJobSerializer(job, context=self.get_serializer_context()).data)
+
     @extend_schema(
         summary="Request cancellation of an active upload",
         description="Poll job-status to confirm cancellation. The job must still match the supplied SLURM ID.",

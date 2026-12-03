@@ -202,6 +202,24 @@ def cancel_dataset_upload(dataset, expected_job_id):
     cancel_deposition_job(cluster_id=job.cluster_id, job_id=job.push_slurm_job_id, auth=_service_auth())
 
 
+def restart_dataset_syncer(dataset):
+    """Resume polling the existing SLURM attempt for a job whose poll chain died."""
+    try:
+        job = DatasetJob.objects.using(dataset._state.db).get(dataset=dataset)
+    except DatasetJob.DoesNotExist:
+        raise SubmissionValidationError("This dataset hasn't been submitted yet.")
+    if job.state in PREP_ACTIVE:
+        phase, slurm_job_id = "prep", job.prep_slurm_job_id
+    elif job.state in PUSH_ACTIVE:
+        phase, slurm_job_id = "push", job.push_slurm_job_id
+    else:
+        raise SubmissionValidationError("There's no running prep or push job to restart.")
+    if not slurm_job_id or not job.cluster_id:
+        raise SubmissionValidationError("The job hasn't started on the cluster yet; nothing to restart.")
+    tasks.start_deposition_job_syncer(job.id, phase, job.cluster_id, slurm_job_id)
+    return job
+
+
 def submit_dataset_push(dataset):
     """Launch this dataset's push job from a prep_completed state"""
     deposition = dataset.deposition

@@ -16,6 +16,7 @@ const mockFlow = useSubmitFlow as jest.Mock;
 const mockLogs = useDatasetLogs as jest.Mock;
 const cancel = { mutate: jest.fn(), reset: jest.fn(), isPending: false, isSuccess: false, error: null };
 const reserveIds = { mutate: jest.fn(), reset: jest.fn(), isPending: false, isError: false, error: null };
+const restartSyncer = { mutate: jest.fn(), reset: jest.fn(), isPending: false, isError: false, error: null };
 
 function setLogs(data: JobLogs | undefined) {
   mockLogs.mockReturnValue({ data });
@@ -44,7 +45,7 @@ function setup(
     sessions,
     ...overrides,
   } as Dataset;
-  mockFlow.mockReturnValue({ cancel, submit, push, reserveIds });
+  mockFlow.mockReturnValue({ cancel, submit, push, reserveIds, restartSyncer });
   const view = render(<SubmitStep dataset={dataset} readOnly={readOnly} reportSave={jest.fn()} />);
   return { submit, push, dataset, view };
 }
@@ -76,6 +77,12 @@ it.each([true, false])(
     expect(screen.queryByRole('button', { name: 'Cancel upload' })).not.toBeInTheDocument();
   }
 );
+
+it('restarts the status poller for a stuck running job', () => {
+  setup({ id: 1, state: 'prep_running', prep_slurm_job_id: '555' });
+  fireEvent.click(screen.getByRole('button', { name: 'Restart syncer' }));
+  expect(restartSyncer.mutate).toHaveBeenCalled();
+});
 
 it('starts preparation only when the Start button is clicked', () => {
   const { submit } = setup(null);
@@ -478,7 +485,7 @@ it('does not offer an upload action when viewing validation before sync complete
 it('keeps a manually selected sync log open when prep completes', () => {
   const job: DatasetJob = { id: 1, state: 'prep_running' };
   const dataset = { id: 1, title: 'DS', dataset_id: 2, deposition_id: 3, status: 'syncing', job } as Dataset;
-  mockFlow.mockReturnValue({ cancel, submit: { isPending: false }, push: {}, reserveIds });
+  mockFlow.mockReturnValue({ cancel, submit: { isPending: false }, push: {}, reserveIds, restartSyncer });
   const props = { dataset, readOnly: false, reportSave: jest.fn() };
   const view = render(<SubmitStep {...props} />);
   fireEvent.click(screen.getByRole('button', { name: /Sync on cluster/ }));
