@@ -138,6 +138,10 @@ export async function cancelDatasetUpload(id: number, jobId: string): Promise<{ 
   return parse(await postResource(url(`${API.DEPOSITION_DATASETS}${id}/cancel-upload/`), { job_id: jobId }));
 }
 
+export async function restartDatasetSyncer(id: number): Promise<DatasetJob> {
+  return parse(await postResource(url(`${API.DEPOSITION_DATASETS}${id}/restart-syncer/`), {}));
+}
+
 export async function fetchDatasetLogs(id: number, phase?: 'prep' | 'push'): Promise<JobLogs> {
   const query = phase ? `?phase=${phase}` : '';
   return parse(await fetchResource(url(`${API.DEPOSITION_DATASETS}${id}/logs/${query}`)));
