@@ -2,7 +2,13 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { cancelDatasetUpload, pushDataset, reserveDatasetIds, submitDataset } from '../services/depositionApi';
+import {
+  cancelDatasetUpload,
+  pushDataset,
+  reserveDatasetIds,
+  restartDatasetSyncer,
+  submitDataset,
+} from '../services/depositionApi';
 import { depositionKeys } from '../queryKeys';
 
 /** Submission actions; useDataset owns the live dataset query and polling. */
@@ -18,5 +24,6 @@ export function useSubmitFlow(id: number, depositionId: number) {
   const push = useMutation({ mutationFn: () => pushDataset(id), onSettled: refresh });
   const cancel = useMutation({ mutationFn: (jobId: string) => cancelDatasetUpload(id, jobId), onSettled: refresh });
   const reserveIds = useMutation({ mutationFn: () => reserveDatasetIds(id), onSettled: refresh });
-  return { submit, push, cancel, reserveIds };
+  const restartSyncer = useMutation({ mutationFn: () => restartDatasetSyncer(id), onSettled: refresh });
+  return { submit, push, cancel, reserveIds, restartSyncer };
 }
