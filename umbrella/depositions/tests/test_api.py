@@ -1770,6 +1770,15 @@ class TestConfigYamlEndpoint:
         assert r["Content-Disposition"] == 'attachment; filename="dataprep_config.yaml"'
         assert r.content == b"output_dir: /x\n"
 
+    def test_accepts_the_advertised_yaml_media_type(self, auth_client):
+        # The YAML type must not 406.
+        ds = self._owned_dataset(auth_client)
+        with mock.patch(self.SERVICE, return_value="output_dir: /x\n"):
+            r = auth_client.get(f"{DATASETS}{ds['id']}/config.yaml/", HTTP_ACCEPT="application/x-yaml")
+        assert r.status_code == 200, r.content
+        assert r["Content-Type"] == "application/x-yaml"
+        assert r.content == b"output_dir: /x\n"
+
     def test_validation_error_maps_to_400(self, auth_client):
         ds = self._owned_dataset(auth_client)
         with mock.patch(self.SERVICE, side_effect=SubmissionValidationError("Reserve the deposition_id first.")):
