@@ -442,6 +442,11 @@ class DatasetViewSet(MetadataLockedMixin, viewsets.ModelViewSet):
             job = reset_preparation(self.get_object())
         return Response(DatasetJobSerializer(job, context=self.get_serializer_context()).data)
 
+    @extend_schema(
+        summary="Restart the status poller for an active job",
+        request=None,
+        responses={200: DatasetJobSerializer, 400: schemas.DETAIL},
+    )
     @action(detail=True, methods=["post"], url_path="restart-syncer")
     def restart_syncer(self, request, pk=None):
         from .services.submit import restart_dataset_syncer
