@@ -40,7 +40,7 @@ class AreTomo3Processor(BaseProcessor):
 
     name = "aretomo3"
     display_name = "AreTomo3"
-    version = "2.3.6"
+    version = "2.3.7"
     task_name = "tomographic_reconstruction"
 
     def _schema_default(self, key: str) -> Any:
