@@ -6,12 +6,10 @@ export interface BioRow {
   label: string;
   prefix: string;
   ontology: string;
-  pattern: string;
   nameKey: keyof DatasetSample;
   idKey: keyof DatasetSample;
   lookup: string;
   manualOnly?: boolean;
-  idPlaceholder?: string;
   /** Restrict OLS suggestions */
   childrenOf?: string;
   description: string;
@@ -23,7 +21,6 @@ export const BIO_ROWS: BioRow[] = [
     label: 'Tissue',
     prefix: 'UBERON',
     ontology: 'uberon,cl,bto,fbbt,wbbt,zfa',
-    pattern: '(^BTO:[0-9]{7}$)|(^CL:[0-9]{7}$)|(WBbt:[0-9]{7}$)|(ZFA:[0-9]{7}$)|(FBbt:[0-9]{8}$)|(^UBERON:[0-9]{7}$)',
     nameKey: 'tissue_name',
     idKey: 'tissue_id',
     lookup: 'https://www.ebi.ac.uk/ols4/ontologies/uberon',
@@ -34,7 +31,6 @@ export const BIO_ROWS: BioRow[] = [
     label: 'Cell type',
     prefix: 'CL',
     ontology: 'cl,uberon,fbbt,wbbt,zfa',
-    pattern: '(^CL:[0-9]{7}$)|(WBbt:[0-9]{7}$)|(ZFA:[0-9]{7}$)|(FBbt:[0-9]{8}$)|(^UBERON:[0-9]{7}$)',
     nameKey: 'cell_name',
     idKey: 'cell_type_id',
     lookup: 'https://www.ebi.ac.uk/ols4/ontologies/cl',
@@ -46,9 +42,7 @@ export const BIO_ROWS: BioRow[] = [
     label: 'Cell strain',
     prefix: 'CVCL',
     ontology: '',
-    pattern: '(WBStrain[0-9]{8}$)|(^NCBITaxon:[0-9]+$)|(^CVCL_[A-Z0-9]{4,}$)|(^CC-[0-9]{4}$)',
     manualOnly: true,
-    idPlaceholder: 'e.g. CVCL_1234, NCBITaxon:562, CC-0012',
     nameKey: 'cell_strain_name',
     idKey: 'cell_strain_id',
     lookup: 'https://www.cellosaurus.org',
@@ -59,7 +53,6 @@ export const BIO_ROWS: BioRow[] = [
     label: 'Cell component',
     prefix: 'GO',
     ontology: 'go',
-    pattern: '^GO:[0-9]{7}$',
     nameKey: 'cell_component_name',
     idKey: 'cell_component_id',
     lookup: 'https://www.ebi.ac.uk/ols4/ontologies/go',
@@ -71,8 +64,6 @@ export const BIO_ROWS: BioRow[] = [
     label: 'Development stage',
     prefix: 'UBERON',
     ontology: 'uberon,hsapdv,mmusdv,zfs,fbdv',
-    pattern:
-      '(^unknown$)|(WBls:[0-9]{7}$)|(^UBERON:[0-9]{7}$)|(HsapDv:[0-9]{7}$)|(MmusDv:[0-9]{7}$)|(ZFS:[0-9]{7}$)|(FBdv:[0-9]{8}$)',
     nameKey: 'development_stage_name',
     idKey: 'development_stage_ontology_id',
     lookup: 'https://www.ebi.ac.uk/ols4/ontologies/uberon',
@@ -83,7 +74,6 @@ export const BIO_ROWS: BioRow[] = [
     label: 'Disease',
     prefix: 'MONDO',
     ontology: 'mondo,pato',
-    pattern: '(^MONDO:[0-9]{7}$)|(^PATO:[0-9]{7}$)',
     nameKey: 'disease_name',
     idKey: 'disease_ontology_id',
     lookup: 'https://www.ebi.ac.uk/ols4/ontologies/mondo',

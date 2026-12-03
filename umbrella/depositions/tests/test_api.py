@@ -3,6 +3,7 @@
 import itertools
 import json
 import os
+import re
 from types import SimpleNamespace
 from unittest import mock
 
@@ -18,6 +19,11 @@ from rest_framework.test import APIClient
 from depositions.models import Dataset, Deposition
 from depositions.services.exceptions import SubmissionValidationError
 from depositions.services.launch import LaunchError
+from depositions.validators import (
+    ANNOTATION_OBJECT_VALIDATOR,
+    ASSAY_ONTOLOGY_VALIDATOR,
+    SAMPLE_ONTOLOGY_VALIDATORS,
+)
 
 DEPOSITIONS = "/depositions/v1/depositions/"
 DATASETS = "/depositions/v1/datasets/"
@@ -2022,6 +2028,27 @@ def test_dataset_response_reports_preparation_issues_without_preventing_draft_sa
     response = auth_client.patch(f"{DATASETS}{dataset['id']}/", {"assay_label": "Microscopy"}, format="json")
     assert response.status_code == 200
     assert response.json()["metadata_issues"] == ["Assay needs both a name and an ontology ID."]
+
+
+@pytest.mark.django_db
+def test_dataset_exposes_ontology_patterns_used_by_its_validators(auth_client, owned_session):
+    url = f"{DATASETS}{owned_session.dataset_id}/"
+    response = auth_client.get(url)
+    assert response.status_code == 200
+    rules = response.json()["ontology_patterns"]
+    fields = {**SAMPLE_ONTOLOGY_VALIDATORS, "assay_ontology_id": ASSAY_ONTOLOGY_VALIDATOR}
+    assert set(rules["fields"]) == set(fields)
+    assert set(rules["annotation_objects"]) == {"GO", "UBERON", "CHEBI", "UniProtKB", "CDPO", "EMDB", "PDB"}
+    for name, rule in rules["fields"].items():
+        fields[name](rule["example"])
+        assert re.search(rule["pattern"], rule["example"])
+        assert not re.search(rule["pattern"], f"prefix-{rule['example']}")
+        assert not re.search(rule["pattern"], f"{rule['example']}\n")
+    for rule in rules["annotation_objects"].values():
+        ANNOTATION_OBJECT_VALIDATOR(rule["example"])
+        assert re.search(rule["pattern"], rule["example"])
+        assert not re.search(rule["pattern"], f"prefix-{rule['example']}")
+        assert not re.search(rule["pattern"], f"{rule['example']}\n")
 
 
 @pytest.mark.django_db

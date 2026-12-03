@@ -29,7 +29,7 @@ export function OntologyIdInput({
 }: {
   label: string;
   ontology: string;
-  pattern: string; // portal id-format regex
+  pattern?: string; // portal id-format regex
   prefix: string;
   lookup: string;
   name: string;
@@ -75,14 +75,14 @@ export function OntologyIdInput({
 
   const trimmedId = id.trim();
   const idSet = trimmedId.length > 0;
-  const formatOk = new RegExp(pattern).test(trimmedId);
+  const formatOk = pattern ? new RegExp(pattern).test(trimmedId) : undefined;
   const idPrefix = trimmedId.match(/^[A-Za-z]+/)?.[0]?.toLowerCase() ?? '';
   const isOlsPrefix = olsEnabled && ontology.toLowerCase().split(',').includes(idPrefix);
   const idResolved = !!resolved && resolved.id.toLowerCase() === trimmedId.toLowerCase();
   const idValid = formatOk && (isOlsPrefix ? idResolved || lookupError : true);
 
   useEffect(() => {
-    if (disabled || manualOnly || !formatOk || !idResolved || !resolved) return;
+    if (disabled || manualOnly || formatOk === false || !idResolved || !resolved) return;
     if (pendingId.current !== trimmedId && name.trim() !== '') return;
     pendingId.current = null;
     if (name !== resolved.label) onChange({ name: resolved.label });
@@ -93,7 +93,8 @@ export function OntologyIdInput({
   if (requiredMissing) {
     idHelper = 'Required';
   } else if (idSet) {
-    if (!formatOk) idHelper = 'Invalid ID format for this field';
+    if (formatOk === undefined) idHelper = 'ID format is checked when saving.';
+    else if (!formatOk) idHelper = 'Invalid ID format for this field';
     else if (!isOlsPrefix) idHelper = 'valid format';
     else if (validating || debouncedId !== id) idHelper = 'Checking…';
     else if (idResolved) idHelper = resolved?.label ?? '';
@@ -102,7 +103,9 @@ export function OntologyIdInput({
   }
   const idError =
     requiredMissing ||
-    (idSet && (!formatOk || (isOlsPrefix && !validating && debouncedId === id && !lookupError && !idResolved)));
+    (idSet &&
+      (formatOk === false ||
+        (formatOk && isOlsPrefix && !validating && debouncedId === id && !lookupError && !idResolved)));
 
   return (
     <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'flex-start' }}>

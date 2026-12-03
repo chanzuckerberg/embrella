@@ -23,12 +23,13 @@ beforeEach(() => {
 });
 afterEach(() => jest.clearAllMocks());
 
-function renderBio() {
+function renderBio(ontologyPatterns?: React.ComponentProps<typeof BiologicalClassification>['ontologyPatterns']) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   function Controlled() {
     const [sample, setSample] = useState<DatasetSample>({});
     return (
       <BiologicalClassification
+        ontologyPatterns={ontologyPatterns}
         sample={sample}
         requiredBioField={null}
         assayLabel=""
@@ -47,6 +48,13 @@ function renderBio() {
     </QueryClientProvider>
   );
 }
+
+it('uses the supplied field pattern for browser format feedback', async () => {
+  renderBio({ cell_component_id: { pattern: '^GO:0000001$', example: 'GO:0000001' } });
+  await userEvent.click(screen.getByRole('button', { name: /Cell component/i }));
+  await userEvent.type(screen.getByLabelText(/Cell component ID/i), 'GO:0000002');
+  expect(screen.getByText('Invalid ID format for this field')).toBeVisible();
+});
 
 it('scopes the Cell component GO search to the cellular component branch', async () => {
   renderBio();

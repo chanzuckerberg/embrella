@@ -360,6 +360,7 @@ export function AnnotationsStep({ dataset, reportSave, readOnly, reportBlocking 
               <AnnotationMetadataForm
                 key={annId(activeAnn)}
                 annotation={activeAnn}
+                ontologyPatterns={dataset.ontology_patterns?.annotation_objects}
                 onChange={patchActive}
                 readOnly={readOnly}
               />

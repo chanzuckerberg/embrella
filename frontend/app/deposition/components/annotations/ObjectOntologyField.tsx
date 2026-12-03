@@ -16,67 +16,57 @@ import {
 import { useDebounced } from '../../hooks/useDebounced';
 import { useOntologySearch, useOntologyTerm } from '../../hooks/useOntology';
 import { GO_CELLULAR_COMPONENT_IRI, type OntologyTerm } from '../../services/ols';
-import type { DepositionAnnotation } from '../../types';
+import type { DepositionAnnotation, OntologyPattern } from '../../types';
 import { OntologyOption } from '../OntologyOption';
 
 interface ObjectOntology {
   type: string;
   ontology: string;
-  pattern: string;
   prefix: string;
   separator?: string; // only for detecting an existing id's prefix (EMD-, PDB-); ':' otherwise
   manualOnly?: boolean;
   childrenOf?: string;
-  placeholder?: string;
 }
 
 const OBJECT_ONTOLOGIES: ObjectOntology[] = [
   {
     type: 'GO',
     ontology: 'go',
-    pattern: '^GO:[0-9]{7}$',
     prefix: 'GO',
     childrenOf: GO_CELLULAR_COMPONENT_IRI,
   },
-  { type: 'UBERON', ontology: 'uberon', pattern: '^UBERON:[0-9]{7}$', prefix: 'UBERON' },
-  { type: 'CHEBI', ontology: 'chebi', pattern: '^CHEBI:[0-9]+$', prefix: 'CHEBI' },
+  { type: 'UBERON', ontology: 'uberon', prefix: 'UBERON' },
+  { type: 'CHEBI', ontology: 'chebi', prefix: 'CHEBI' },
   {
     type: 'UniProtKB',
     ontology: '',
-    pattern: '^UniProtKB:(?:[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})$',
     prefix: 'UniProtKB',
     manualOnly: true,
-    placeholder: 'UniProtKB:P12345',
   },
   {
     type: 'CDPO',
     ontology: '',
-    pattern: '^CDPO:[0-9]{7}$',
     prefix: 'CDPO',
     manualOnly: true,
-    placeholder: 'CDPO:0000001',
   },
   {
     type: 'EMDB',
     ontology: '',
-    pattern: '^EMD-[0-9]{4,5}$',
     prefix: 'EMD',
     separator: '-',
     manualOnly: true,
-    placeholder: 'EMD-1234',
   },
   {
     type: 'PDB',
     ontology: '',
-    pattern: '^PDB-[0-9a-zA-Z]{4,8}$',
     prefix: 'PDB',
     separator: '-',
     manualOnly: true,
-    placeholder: 'PDB-4hhb',
   },
 ];
 
 export function ObjectOntologyField({
+  ontologyPatterns,
   name,
   id,
   onChange,
@@ -84,6 +74,7 @@ export function ObjectOntologyField({
   showRequiredErrors = false,
   sx,
 }: {
+  ontologyPatterns?: Record<string, OntologyPattern>;
   name: string;
   id: string;
   onChange: (patch: Partial<DepositionAnnotation>) => void;
@@ -112,7 +103,9 @@ export function ObjectOntologyField({
     isFetching: validating,
     isError: lookupError,
   } = useOntologyTerm(id, cfg?.ontology ?? '', searchable);
-  const formatOk = !!cfg && new RegExp(cfg.pattern).test(id.trim());
+  const rule = cfg ? ontologyPatterns?.[cfg.type] : undefined;
+  const idPattern = rule ? new RegExp(rule.pattern) : undefined;
+  const formatOk = idPattern?.test(id.trim());
   const idResolved = !!resolved && resolved.id.toLowerCase() === id.trim().toLowerCase();
 
   const selectedValue = useMemo<OntologyTerm | null>(() => {
@@ -165,18 +158,19 @@ export function ObjectOntologyField({
       />
     );
   } else if (searchable) {
-    const idPattern = new RegExp(cfg.pattern);
     let idHelper = `Search ${cfg.type} by name, or paste an ID.`;
     let idError = idMissing;
     if (idMissing) idHelper = 'Object ID is required.';
     if (id.trim()) {
-      if (!formatOk) {
+      if (formatOk === false) {
         idHelper = `Invalid ID format for ${cfg.type}.`;
         idError = true;
       } else if (validating) {
         idHelper = 'Checking…';
       } else if (idResolved) {
         idHelper = `${resolved?.label ?? id} · ${id}`;
+      } else if (formatOk === undefined) {
+        idHelper = 'ID format is checked when saving.';
       } else if (lookupError) {
         idHelper = 'Valid format · lookup unavailable';
       } else {
@@ -198,7 +192,10 @@ export function ObjectOntologyField({
           if (reason === 'reset') return;
           lockOntology();
           setQuery(v);
-          onChange({ object_id: idPattern.test(v.trim()) ? v.trim() : '' });
+          const trimmed = v.trim();
+          // Only a full, valid ID becomes object_id. A partial ID would fail the session save.
+          const isId = idPattern?.test(trimmed) ?? false;
+          onChange({ object_id: isId ? trimmed : '' });
         }}
         onChange={(_, val) => {
           if (val && typeof val !== 'string') {
@@ -234,7 +231,9 @@ export function ObjectOntologyField({
       />
     );
   } else {
-    let helper = !!id.trim() && !formatOk ? `Expected format like ${cfg.placeholder}` : `Enter the ${cfg.type} ID.`;
+    let helper = `Enter the ${cfg.type} ID.`;
+    if (id.trim() && formatOk === false) helper = `Expected format like ${rule?.example}`;
+    else if (id.trim() && formatOk === undefined) helper = 'ID format is checked when saving.';
     if (idMissing) helper = 'Object ID is required.';
     idField = (
       <TextField
@@ -247,8 +246,8 @@ export function ObjectOntologyField({
           lockOntology();
           onChange({ object_id: e.target.value.trim() });
         }}
-        placeholder={cfg.placeholder}
-        error={idMissing || (!!id.trim() && !formatOk)}
+        placeholder={rule?.example}
+        error={idMissing || (!!id.trim() && formatOk === false)}
         helperText={helper}
       />
     );
