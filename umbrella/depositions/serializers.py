@@ -130,6 +130,35 @@ class DepositionAnnotationSerializer(serializers.ModelSerializer):
         extra_kwargs = {"object_id": {"validators": [ANNOTATION_OBJECT_VALIDATOR]}}
 
 
+class ProgressCountsSerializer(serializers.Serializer):
+    done = serializers.IntegerField()
+    total = serializers.IntegerField(allow_null=True)
+    estimated = serializers.BooleanField(required=False)
+
+
+class SyncChecklistItemSerializer(serializers.Serializer):
+    label = serializers.CharField()
+    done = serializers.IntegerField()
+    total = serializers.IntegerField()
+
+
+class DatasetJobProgressSerializer(serializers.Serializer):
+    done = serializers.IntegerField()
+    total = serializers.IntegerField()
+    eta = serializers.CharField(allow_null=True)
+    completed_at = serializers.DateTimeField(required=False)
+    estimated = serializers.BooleanField(required=False)
+    items = SyncChecklistItemSerializer(many=True, required=False)
+    objects = ProgressCountsSerializer(required=False)
+    elapsed = serializers.CharField(required=False)
+
+
+class DatasetSyncSummarySerializer(serializers.Serializer):
+    objects = serializers.IntegerField()
+    size = serializers.CharField()
+    duration = serializers.CharField(required=False)
+
+
 class DatasetJobSerializer(serializers.ModelSerializer):
     """Read-only — job state is set by processors, not the API."""
 
@@ -137,12 +166,15 @@ class DatasetJobSerializer(serializers.ModelSerializer):
     sync_summary = serializers.SerializerMethodField()
     push_progress = serializers.SerializerMethodField()
 
+    @extend_schema_field(DatasetJobProgressSerializer(allow_null=True))
     def get_sync_progress(self, obj):
         return serialize_progress(obj.sync_progress)
 
+    @extend_schema_field(DatasetSyncSummarySerializer(allow_null=True))
     def get_sync_summary(self, obj):
         return serialize_summary(obj)
 
+    @extend_schema_field(DatasetJobProgressSerializer(allow_null=True))
     def get_push_progress(self, obj):
         return serialize_progress(obj.push_progress)
 
@@ -330,6 +362,14 @@ class DatasetSampleSerializer(serializers.ModelSerializer):
         extra_kwargs["organism_taxid"] = {"min_value": 1}
 
 
+class PreparationSourceSerializer(serializers.Serializer):
+    key = serializers.CharField()
+    label = serializers.CharField()
+    sample_preparation = serializers.CharField(allow_blank=True)
+    grid_preparation = serializers.CharField(allow_blank=True)
+    sample = serializers.DictField()
+
+
 class SampleMetadataRequirementsSerializer(serializers.Serializer):
     organism_required = serializers.BooleanField()
     required_bio_field = serializers.CharField(allow_null=True)
@@ -371,7 +411,7 @@ class DatasetSerializer(serializers.ModelSerializer):
             fields["deposition"].read_only = True
         return fields
 
-    def get_metadata_issues(self, obj):
+    def get_metadata_issues(self, obj) -> list[str]:
         try:
             return dataset_metadata_issues(build_dataset_metadata(obj))
         except SubmissionValidationError as error:
@@ -397,6 +437,7 @@ class DatasetSerializer(serializers.ModelSerializer):
             seen.add(msi_session.pk)
         return sessions
 
+    @extend_schema_field(PreparationSourceSerializer(many=True))
     def get_preparation_sources(self, obj):
         """Offer recorded grid/sample data for explicit reuse; never alter the source records."""
         sources = []
