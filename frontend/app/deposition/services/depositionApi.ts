@@ -234,7 +234,7 @@ export async function fetchCopickAretomoCompat(
   copickRuns: string[],
   datasetId: number
 ): Promise<CopickAretomoCompat> {
-  const run = aretomoRun.startsWith('run') ? aretomoRun : `run${aretomoRun}`;
+  const run = normalizeRun(aretomoRun);
   const q =
     `?session_name=${encodeURIComponent(sessionName)}` +
     `&run_number=${encodeURIComponent(run)}` +

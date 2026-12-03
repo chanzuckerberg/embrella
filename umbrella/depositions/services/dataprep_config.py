@@ -21,7 +21,7 @@ from depositions.services.cluster import deposition_cluster_id
 from depositions.services.dataset_metadata import build_dataset_metadata, build_deposition_metadata
 from depositions.services.exceptions import SubmissionValidationError
 from depositions.services.subset import resolve_custom_positions, selected_positions
-from depositions.validators import ensure_safe_run_name
+from depositions.validators import normalize_run_name
 
 logger = logging.getLogger(__name__)
 
@@ -44,22 +44,15 @@ ACQUISITION_FIELDS = {
 }
 
 
-def _normalized_run(name) -> str:
-    """A run directory name: ensure the 'run' prefix, then validate it's path-safe (no traversal)."""
-    run = (name or "").strip()
-    run = run if run.startswith("run") else f"run{run}"
-    ensure_safe_run_name(run)
-    return run
-
-
 def _apply_denoise_run(config, session):
     """Resolve the selected denoise run's path on the deposition cluster (where the synced data lives)."""
     paths = config["paths"]
-    if not (session.denoise_run_name or "").strip():
+    run_name = (session.denoise_run_name or "").strip()
+    if not run_name:
         paths.pop("denoise", None)
         return
     msi_session = session.msi_session
-    run = _normalized_run(session.denoise_run_name)
+    run = normalize_run_name(run_name)
     cluster_id = deposition_cluster_id()
     try:
         root = get_processor("denoiset").get_processing_base_path(cluster=cluster_id)
@@ -170,7 +163,7 @@ def require_annotated_positions(session, dataset) -> list[str]:
     cluster = Cluster.objects.filter(cluster_id=cluster_id, is_active=True).first()
     if cluster is None:
         raise SubmissionValidationError(f"Deposition cluster {cluster_id!r} isn't configured.")
-    run = _normalized_run(session.aretomo_run_name)
+    run = normalize_run_name((session.aretomo_run_name or "").strip())
     try:
         produced = aretomo_positions(cluster, session.msi_session, run)
     except Exception as exc:

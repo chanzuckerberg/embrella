@@ -16,7 +16,7 @@ from depositions.models import TiltseriesMetadata, TomogramMetadata
 from depositions.services.cluster import deposition_cluster_id
 from depositions.services.exceptions import DepositionUpstreamError, SubmissionValidationError
 from depositions.services.metadata import metadata_edit
-from depositions.validators import ensure_safe_run_name
+from depositions.validators import normalize_run_name
 
 if TYPE_CHECKING:
     from tem.models import SessionPlan
@@ -41,8 +41,7 @@ def autofill_session(session):
     if not session.aretomo_run_name:
         raise SubmissionValidationError("Select an AreTomo run for this session before auto-filling.")
     selected_run = session.aretomo_run_name
-    run_number = selected_run if selected_run.startswith("run") else f"run{selected_run}"
-    ensure_safe_run_name(run_number)
+    run_number = normalize_run_name(selected_run)
 
     msi_session = session.msi_session
     cluster_id = deposition_cluster_id()

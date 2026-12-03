@@ -21,6 +21,13 @@ def ensure_safe_run_name(name):
         raise SubmissionValidationError(f"Invalid run name {name!r}. {RUN_NAME_MESSAGE}")
 
 
+def normalize_run_name(name: str) -> str:
+    """Add the run prefix if needed and validate the directory name."""
+    run = name if name.startswith("run") else f"run{name}"
+    ensure_safe_run_name(run)
+    return run
+
+
 def ensure_safe_subset_csv_path(path):
     """Confine a user-typed cluster path the prep job reads to an absolute .csv with no traversal."""
     if "\x00" in path or "\r" in path or "\n" in path:

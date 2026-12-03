@@ -11,7 +11,7 @@ from depositions.serializers import (
     validate_selected_copick_runs,
 )
 from depositions.services.exceptions import SubmissionValidationError
-from depositions.validators import RUN_NAME_MESSAGE, ensure_safe_run_name
+from depositions.validators import RUN_NAME_MESSAGE, ensure_safe_run_name, normalize_run_name
 
 # No slash (can't traverse) and must start alphanumeric (blocks ".", "..", "-rf"). The leading-dash rule
 # only matters at the serializer/copick boundary; the denoise/auto-fill paths prepend "run" first.
@@ -61,6 +61,13 @@ def test_path_build_guard_rejects_traversal(bad):
 @pytest.mark.parametrize("ok", [*VALID, "", None])
 def test_path_build_guard_allows_valid_and_blank(ok):
     ensure_safe_run_name(ok)  # no raise
+
+
+def test_normalize_run_name_prefixes_and_validates():
+    assert normalize_run_name("001") == "run001"
+    assert normalize_run_name("run001") == "run001"
+    with pytest.raises(SubmissionValidationError):
+        normalize_run_name("../x")
 
 
 @pytest.mark.django_db
