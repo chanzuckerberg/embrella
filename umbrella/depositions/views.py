@@ -107,7 +107,6 @@ class MetadataLockedMixin:
                         {"author_id": 1, "author_list_order": 1, "is_primary": True, "is_corresponding": True},
                         {"author_id": 2, "author_list_order": 2, "is_primary": False, "is_corresponding": False},
                     ],
-                    "release_date": "2026-12-01",
                 },
             )
         ],
@@ -118,7 +117,7 @@ class MetadataLockedMixin:
             OpenApiExample(
                 "Patch fields",
                 request_only=True,
-                value={"description": "Updated description.", "release_date": "2027-01-15"},
+                value={"title": "Updated title", "description": "Updated description."},
             )
         ],
     ),

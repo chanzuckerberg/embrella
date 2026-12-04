@@ -102,6 +102,5 @@ def deposition_metadata_issues(metadata):
     if not _filled(metadata.get("deposition_description")):
         issues.append("Deposition description is required.")
     issues += _author_issues(metadata.get("authors"), "deposition", "Add at least one deposition author.")
-    if not (metadata.get("dates") or {}).get("release_date"):
-        issues.append("Deposition release date is required.")
+    # release_date is set by ClI.
     return issues

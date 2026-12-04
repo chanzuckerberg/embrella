@@ -23,7 +23,7 @@ class DatasetInline(admin.TabularInline):
 
 @admin.register(Deposition)
 class DepositionAdmin(admin.ModelAdmin):
-    list_display = ("deposition_id", "title", "submitter_user", "release_date", "created_at")
+    list_display = ("deposition_id", "title", "submitter_user", "created_at")
     search_fields = ("title", "deposition_id", "description")
     raw_id_fields = ("submitter_user",)
     readonly_fields = ("created_at", "updated_at")
