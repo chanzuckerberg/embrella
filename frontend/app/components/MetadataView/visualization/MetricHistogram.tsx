@@ -155,7 +155,7 @@ export const MetricHistogram: React.FC<MetricHistogramProps> = ({ data, processe
           },
           axisLabel: {
             show: true,
-            formatter: (value: number) => Math.floor(value),
+            formatter: (value: number) => `${Math.floor(value)}`,
           },
           splitLine: { show: false },
         };
