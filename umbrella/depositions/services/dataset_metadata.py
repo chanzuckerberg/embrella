@@ -145,13 +145,11 @@ def build_deposition_metadata(deposition) -> dict:
         cross["related_database_entries"] = deposition.related_database_entries
     if cross:
         meta["cross_references"] = cross
-    dates = {
+    # release_date is omitted: cryoetportalprep fills it at prep.
+    meta["dates"] = {
         "deposition_date": deposition.created_at.date().isoformat(),
         "last_modified_date": deposition.updated_at.date().isoformat(),
     }
-    if deposition.release_date:
-        dates["release_date"] = deposition.release_date.isoformat()
-    meta["dates"] = dates
     # Always a dataset deposition; copick picks/segmentations/meshes add annotations.
     deposition_types = ["dataset"]
     if (

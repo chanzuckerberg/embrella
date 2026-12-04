@@ -301,7 +301,6 @@ export interface Deposition {
   deposition_publications?: string;
   related_database_entries?: string;
   authors_json?: AuthorRef[];
-  release_date?: string | null;
   datasets?: Dataset[];
   is_owner?: boolean;
   created_at?: string;

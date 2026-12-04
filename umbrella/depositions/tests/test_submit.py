@@ -3,7 +3,6 @@
 import pytest
 from cryo_grids.models import Sample
 from django.contrib.auth.models import User
-from django.utils import timezone
 from people.models import Person
 from stores.models import Cluster, DataKind, PathType
 from stores.paths import resolve_dir
@@ -38,7 +37,6 @@ def dataset(db, test_msi_session):
         title="Dep",
         description="A deposition.",
         deposition_id=1,
-        release_date=timezone.localdate(),
         authors_json=[{"author_id": author.pk, "is_primary": True, "is_corresponding": True}],
     )
     sample = Sample.objects.create(name="submission-test-sample", sample_type="in_vitro")
@@ -132,7 +130,6 @@ class TestSubmitDatasetPrep:
     @pytest.mark.parametrize(
         "field,message",
         [
-            ("release_date", "Deposition release date is required"),
             ("is_primary", "Choose at least one primary deposition author"),
             ("is_corresponding", "Choose at least one corresponding deposition author"),
         ],
@@ -141,10 +138,7 @@ class TestSubmitDatasetPrep:
         dataset.is_authors_same_as_deposition = False
         dataset.authors_json = [dict(dataset.deposition.authors_json[0])]
         dataset.save(update_fields=["is_authors_same_as_deposition", "authors_json"])
-        if field == "release_date":
-            dataset.deposition.release_date = None
-        else:
-            dataset.deposition.authors_json[0][field] = False
+        dataset.deposition.authors_json[0][field] = False
         dataset.deposition.save()
 
         with pytest.raises(SubmissionValidationError, match=message):
