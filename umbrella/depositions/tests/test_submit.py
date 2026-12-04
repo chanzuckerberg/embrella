@@ -3,7 +3,6 @@
 import pytest
 from cryo_grids.models import Sample
 from django.contrib.auth.models import User
-from django.utils import timezone
 from people.models import Person
 from stores.models import Cluster, DataKind, PathType
 from stores.paths import resolve_dir
@@ -38,7 +37,6 @@ def dataset(db, test_msi_session):
         title="Dep",
         description="A deposition.",
         deposition_id=1,
-        release_date=timezone.localdate(),
         authors_json=[{"author_id": author.pk, "is_primary": True, "is_corresponding": True}],
     )
     sample = Sample.objects.create(name="submission-test-sample", sample_type="in_vitro")
