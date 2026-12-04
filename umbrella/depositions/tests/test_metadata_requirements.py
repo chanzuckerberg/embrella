@@ -95,6 +95,6 @@ def test_deposition_author_roles_can_be_shared_by_different_authors():
             {"name": "Ada Lovelace", "primary_author_status": True},
             {"name": "Grace Hopper", "corresponding_author_status": True},
         ],
-        "dates": {"release_date": "2026-11-09"},
     }
+    # No dates block: release_date is set by the CLI at prep.
     assert deposition_metadata_issues(metadata) == []

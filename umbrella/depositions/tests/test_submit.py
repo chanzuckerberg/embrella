@@ -132,7 +132,6 @@ class TestSubmitDatasetPrep:
     @pytest.mark.parametrize(
         "field,message",
         [
-            ("release_date", "Deposition release date is required"),
             ("is_primary", "Choose at least one primary deposition author"),
             ("is_corresponding", "Choose at least one corresponding deposition author"),
         ],
@@ -141,10 +140,7 @@ class TestSubmitDatasetPrep:
         dataset.is_authors_same_as_deposition = False
         dataset.authors_json = [dict(dataset.deposition.authors_json[0])]
         dataset.save(update_fields=["is_authors_same_as_deposition", "authors_json"])
-        if field == "release_date":
-            dataset.deposition.release_date = None
-        else:
-            dataset.deposition.authors_json[0][field] = False
+        dataset.deposition.authors_json[0][field] = False
         dataset.deposition.save()
 
         with pytest.raises(SubmissionValidationError, match=message):
