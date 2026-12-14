@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.1](https://github.com/chanzuckerberg/embrella/compare/v1.1.0...v1.1.1) (2026-12-14)
+
+
+### Misc
+
+* bump chanzuckerberg/github-actions from 6.43.0 to 6.43.1 ([#1549](https://github.com/chanzuckerberg/embrella/issues/1549)) ([c43b095](https://github.com/chanzuckerberg/embrella/commit/c43b0959049385d3efea37a2a525602248d21d50))
+* bump chanzuckerberg/github-actions from 6.43.1 to 6.43.2 ([#1555](https://github.com/chanzuckerberg/embrella/issues/1555)) ([4947936](https://github.com/chanzuckerberg/embrella/commit/494793661e4dbcbcd3ca0eda9ec65484ecd3f860))
+* bump chanzuckerberg/github-actions/.github/workflows/argus-builder-dispatch.yaml from 6.43.0 to 6.43.1 ([#1548](https://github.com/chanzuckerberg/embrella/issues/1548)) ([59392e6](https://github.com/chanzuckerberg/embrella/commit/59392e63cca7681aae9681eba0c2c371984d9d8e))
+* bump chanzuckerberg/github-actions/.github/workflows/argus-builder-dispatch.yaml from 6.43.1 to 6.43.2 ([#1554](https://github.com/chanzuckerberg/embrella/issues/1554)) ([a8792de](https://github.com/chanzuckerberg/embrella/commit/a8792de7b9bc9e3634f89dee35827da9a653f252))
+* bump django from 5.2.17 to 5.2.20 ([#1553](https://github.com/chanzuckerberg/embrella/issues/1553)) ([b7917ed](https://github.com/chanzuckerberg/embrella/commit/b7917ed500a8c5aa181c95f2ca0e8be22b03a165))
+* update 'stack' helm chart version for embrella staging ([#1551](https://github.com/chanzuckerberg/embrella/issues/1551)) ([f367ed1](https://github.com/chanzuckerberg/embrella/commit/f367ed1cb2bd3d3b46d997996cc11a20db44405e))
+* update 'stack' helm chart version for embrella staging ([#1552](https://github.com/chanzuckerberg/embrella/issues/1552)) ([ed06386](https://github.com/chanzuckerberg/embrella/commit/ed06386cd84ef2200468b76b754ac69c4cf86e71))
+
 ## [1.1.0](https://github.com/chanzuckerberg/embrella/compare/v1.0.0...v1.1.0) (2026-12-04)
 
 
