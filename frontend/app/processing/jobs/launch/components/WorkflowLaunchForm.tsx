@@ -60,6 +60,9 @@ import { API, DJANGO_URL } from '@app/common/constants/api';
 import { fetchResource, postResource } from '@app/common/queries/fetchResource';
 import { applyUntouched, missingRequired, splitDefaults, syncDynamicDefaults } from '../utils/defaults';
 
+// DOM id of a rendered parameter input, used to scroll to and focus it
+const fieldId = (name: string) => `param-${name}`;
+
 export default function WorkflowLaunchForm({
   processor,
   schema,
@@ -458,6 +461,45 @@ export default function WorkflowLaunchForm({
     setParameters((prev) => ({ ...prev, [name]: value }));
     // Clear validation error for this field
     setValidationErrors((prev) => prev.filter((e) => e.field !== name));
+  };
+
+  // Parameter group accordions currently open
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
+  // Field to focus once its accordion finishes opening
+  const [pendingReveal, setPendingReveal] = useState<string | null>(null);
+
+  const toggleGroup = (group: string, expanded: boolean) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (expanded) next.add(group);
+      else next.delete(group);
+      return next;
+    });
+  };
+
+  const focusField = (name: string) => {
+    const input = document.getElementById(fieldId(name));
+    input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    input?.focus({ preventScroll: true });
+  };
+
+  // Open the field's accordion first; focus waits for the open transition to settle the layout
+  const revealField = (name: string) => {
+    const group = schema.schema.properties[name]?.['x-parameter-group'];
+    if (!group || expandedGroups.has(group)) {
+      focusField(name);
+      return;
+    }
+
+    setPendingReveal(name);
+    toggleGroup(group, true);
+  };
+
+  const onGroupEntered = () => {
+    if (!pendingReveal) return;
+
+    focusField(pendingReveal);
+    setPendingReveal(null);
   };
 
   // Bulk sets from header actions (CLI import) count as user edits too
@@ -928,6 +970,7 @@ export default function WorkflowLaunchForm({
       return (
         <TextField
           key={name}
+          id={fieldId(name)}
           select
           fullWidth
           label={
@@ -958,6 +1001,7 @@ export default function WorkflowLaunchForm({
     return (
       <TextField
         key={name}
+        id={fieldId(name)}
         fullWidth
         type={prop.type === 'number' ? 'number' : 'text'}
         label={
@@ -1067,7 +1111,7 @@ export default function WorkflowLaunchForm({
             )}
 
             {/* Additional sections from processor-specific components (Processing Tips) */}
-            {additionalSections}
+            {typeof additionalSections === 'function' ? additionalSections({ revealField }) : additionalSections}
 
             {/* Regular Parameters (non-compute-resource, non-grouped) */}
             <Box sx={{ mt: 2 }}>
@@ -1138,7 +1182,13 @@ export default function WorkflowLaunchForm({
                   return groupOrder.indexOf(groupA) - groupOrder.indexOf(groupB);
                 })
                 .map(([groupName, params]) => (
-                  <Accordion key={groupName} sx={{ mt: 2 }} defaultExpanded={false}>
+                  <Accordion
+                    key={groupName}
+                    sx={{ mt: 2 }}
+                    expanded={expandedGroups.has(groupName)}
+                    onChange={(_e, expanded) => toggleGroup(groupName, expanded)}
+                    slotProps={{ transition: { onEntered: onGroupEntered } }}
+                  >
                     <AccordionSummary
                       expandIcon={<ExpandMoreIcon />}
                       sx={{

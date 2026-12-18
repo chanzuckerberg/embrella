@@ -13,17 +13,21 @@
 
 import { Alert, Box, CircularProgress, InputAdornment, TextField } from '@mui/material';
 import { useCallback, useState } from 'react';
-import { Button, Icon, Tooltip } from '@czi-sds/components';
+import { Button, Callout, Icon, Tooltip } from '@czi-sds/components';
 import type {
   FormFieldConfig,
   ValidationError,
   WorkflowLaunchFormProps,
   HeaderActionsContext,
+  SectionContext,
 } from '@app/common/types/workflow';
 import { fetchProcessorSessionValidation } from '@app/common/services/workflowApi';
 import WorkflowLaunchForm from './WorkflowLaunchForm';
 import CLIParserModal from './CLIParserModal';
 import { PIXEL_SIZE_DECIMALS, resolvedPixelSize, SUPER_RES_FACTOR } from '../utils/pixelSize';
+
+// Manual -TiltCor offset; lamella users enter their milling angle here
+const TILT_OFFSET_FIELD = 'tilt_offset_value';
 
 /** The two form parameters the motion-corrected pixel size depends on. */
 interface BinningParams {
@@ -280,15 +284,35 @@ export default function AreTomo3LaunchForm(props: AreTomo3LaunchFormProps) {
   );
 
   /**
-   * Additional UI sections specific to AreTomo3 (dose warning only; pixel size moved inline)
+   * Additional UI sections specific to AreTomo3: lamella tilt offset note, dose warning (pixel size is inline)
    */
-  const additionalSections = doseWarning ? (
+  const additionalSections = ({ revealField }: SectionContext) => (
     <Box key="aretomo3-additional" sx={{ mt: 3 }}>
-      <Alert severity="warning" sx={{ mb: 2 }}>
-        {doseWarning}
-      </Alert>
+      {/* Milled lamella are pre-tilted; the milling angle levels the tomogram via -TiltCor */}
+      <Box sx={{ mb: 2 }}>
+        <Callout
+          className="!items-center"
+          intent="notice"
+          sdsStyle="persistent"
+          hideTitle
+          body={
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, fontWeight: 600 }}>
+              Collected on lamella? Enter the milling angle as the tilt offset.
+              <Button sdsType="primary" sdsStyle="square" onClick={() => revealField(TILT_OFFSET_FIELD)}>
+                Set tilt offset
+              </Button>
+            </Box>
+          }
+        />
+      </Box>
+
+      {doseWarning && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          {doseWarning}
+        </Alert>
+      )}
     </Box>
-  ) : null;
+  );
 
   /**
    * Header actions for AreTomo3 - includes CLI import button
@@ -319,7 +343,7 @@ export default function AreTomo3LaunchForm(props: AreTomo3LaunchFormProps) {
       {...props}
       customValidation={customValidation}
       customFields={{ pixel_size: PixelSizeField }}
-      additionalSections={additionalSections ? [additionalSections] : undefined}
+      additionalSections={additionalSections}
       headerActions={headerActions}
       onSessionInfoLoaded={handleSessionInfoLoaded}
       onParametersChange={handleParametersChange}
