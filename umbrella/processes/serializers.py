@@ -176,6 +176,14 @@ class StorageSessionSerializer(serializers.Serializer):
     status = serializers.CharField(
         help_text="Shared status of the session's runs, or 'mixed' when they disagree. 'mixed' is never stored.",
     )
+    hiddenRunsBySoftware = serializers.DictField(
+        source="hidden_runs_by_software",
+        child=serializers.IntegerField(),
+        help_text=(
+            "Leaves the current filters exclude from `runs`, per software folder that has any. "
+            "A decision on such a folder would also cover runs the user cannot see. Empty when unfiltered."
+        ),
+    )
     runs = StorageRunSerializer(many=True, help_text="Leaves for the client to group into a software tier.")
 
     def get_storageSession(self, obj) -> dict:
