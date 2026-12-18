@@ -208,6 +208,26 @@ class TestAreTomo3Processor:
         assert aretomo3_processor._format_cli_path_resolver(" /refs/defect.txt ", {}) == "/refs/defect.txt"
         assert aretomo3_processor._format_cli_path_resolver("", {}) == ""
 
+    @pytest.mark.parametrize(
+        "params, expected",
+        [
+            ({}, "0"),
+            ({"tilt_offset": -1}, "-1"),
+            ({"tilt_offset": 1, "tilt_offset_value": 0}, "1"),
+            ({"tilt_offset": 1, "tilt_offset_value": 18}, "1 18"),
+            ({"tilt_offset": 1, "tilt_offset_value": 18.0}, "1 18"),
+            ({"tilt_offset": 1, "tilt_offset_value": 2.5}, "1 2.5"),
+            ({"tilt_offset": 0, "tilt_offset_value": -3.0}, "0 -3"),
+            ({"tilt_offset": True}, "1"),  # legacy boolean params
+        ],
+    )
+    def test_tilt_cor_composite(self, aretomo3_processor, params, expected):
+        """-TiltCor carries mode plus optional manual offset."""
+        args = aretomo3_processor.generate_cli_arguments_structured({"pixel_size": 2.0, **params})
+
+        tilt_cor = [a["value"] for a in args if a["flag"] == "-TiltCor"]
+        assert tilt_cor == [expected]
+
 
 @pytest.mark.django_db
 class TestGainFilePath:
