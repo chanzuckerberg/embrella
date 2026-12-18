@@ -298,7 +298,7 @@ export default function AreTomo3LaunchForm(props: AreTomo3LaunchFormProps) {
           body={
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, fontWeight: 600 }}>
               Collected on lamella? Enter the milling angle as the tilt offset.
-              <Button sdsType="primary" sdsStyle="square" onClick={() => revealField(TILT_OFFSET_FIELD)}>
+              <Button sdsType="primary" sdsStyle="solid" onClick={() => revealField(TILT_OFFSET_FIELD)}>
                 Set tilt offset
               </Button>
             </Box>
