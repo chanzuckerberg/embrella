@@ -137,6 +137,7 @@ class TestEnvelope:
             "totalSizeDisplay",
             "lastModified",
             "status",
+            "hiddenRunsBySoftware",
             "runs",
         }
 
@@ -366,6 +367,34 @@ class TestFiltering:
         assert row["totalSizeBytes"] == 500
         assert [run["software"] for run in row["runs"]] == ["denoise"]
         assert row["totalSizeBytes"] == sum(run["totalSizeBytes"] for run in row["runs"])
+
+    def test_unfiltered_row_hides_no_runs(self, auth_client, populated):
+        body = auth_client.get(URL, q()).json()
+
+        assert all(row["hiddenRunsBySoftware"] == {} for row in body["result"])
+
+    def test_owner_filter_reports_hidden_runs_per_folder(self, auth_client, software, make_survey, add_dir):
+        """
+        A shared session filtered to one owner: a decision on aretomo3/26mar02a
+        would also cover bob's run, so the row must say it exists.
+        """
+        survey = make_survey()
+        add_dir(survey, f"{BASE}/aretomo3/26mar02a/run001", owner="alice")
+        add_dir(survey, f"{BASE}/aretomo3/26mar02a/run002", owner="bob")
+        add_dir(survey, f"{BASE}/denoise/26mar02a/run001", owner="alice")
+        build_storage_tree(survey)
+
+        body = auth_client.get(URL, q([{"category": "owner", "value": ["alice"]}])).json()
+        row = next(r for r in body["result"] if r["sessionName"] == "26mar02a")
+
+        assert row["hiddenRunsBySoftware"] == {"aretomo3": 1}
+
+    def test_software_filter_hides_no_runs_in_shown_folders(self, auth_client, populated):
+        """aretomo3 is hidden whole: no row writes to it, so nothing is reported."""
+        body = auth_client.get(URL, q([{"category": "processingSoftware", "value": ["denoise"]}])).json()
+        row = next(r for r in body["result"] if r["sessionName"] == "26mar02a")
+
+        assert row["hiddenRunsBySoftware"] == {}
 
     def test_session_filter_selects_one_row(self, auth_client, populated):
         body = auth_client.get(URL, q([{"category": "session", "value": ["26mar02a"]}])).json()

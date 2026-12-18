@@ -8,6 +8,7 @@ import { formatDate } from '@app/common/utils/format';
 
 import { StatusCell } from '../components/StatusCell';
 import { StorageSessionData } from '../types';
+import { decisionPrefixes, hiddenRunCount } from '../utils/decisionPrefixes';
 import { statusLabel } from './statusLabels';
 
 /**
@@ -121,8 +122,9 @@ export const STORAGE_COLUMN_DEFS: ColumnDef<EntityDataTypes, AccessorReturnType>
           status={session.status}
           label={`session ${session.sessionName}`}
           // One prefix per software folder: a session's data is not under a
-          // single directory, so one judgement covers several.
-          pathPrefixes={[...new Set(session.runs.map((run) => run.softwarePathPrefix))]}
+          // single directory, so one judgement covers several. Per run where filters hide some.
+          pathPrefixes={decisionPrefixes(session.runs, session.hiddenRunsBySoftware)}
+          hiddenRunCount={hiddenRunCount(session.runs, session.hiddenRunsBySoftware)}
           totalSizeDisplay={session.totalSizeDisplay}
           directoryCount={session.directoryCount}
         />
