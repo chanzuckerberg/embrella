@@ -33,6 +33,8 @@ interface StatusCellProps {
   /** The row's own directory, where it has exactly one. Enables inherited detection. */
   pathPrefix?: string;
   decidedAtPrefix?: string | null;
+  /** Runs the filters hide that this decision leaves out. */
+  hiddenRunCount?: number;
 }
 
 /**
@@ -46,8 +48,11 @@ export const StatusCell = ({
   directoryCount,
   pathPrefix,
   decidedAtPrefix,
+  hiddenRunCount,
 }: StatusCellProps): React.JSX.Element => {
-  const decisions = useStorageDecisions();
+  const context = useStorageDecisions();
+  // Read-only without somewhere to write, e.g. only a session root is shown under a filter
+  const decisions = pathPrefixes.length > 0 ? context : null;
   const inheritedFrom = decidedAtPrefix && pathPrefix && decidedAtPrefix !== pathPrefix ? decidedAtPrefix : null;
   const Component = status === 'unset' ? QuietTag : Tag;
 
@@ -71,6 +76,7 @@ export const StatusCell = ({
                 totalSizeDisplay,
                 directoryCount,
                 inheritedFrom,
+                hiddenRunCount,
               });
             }
           : undefined

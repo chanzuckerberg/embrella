@@ -47,7 +47,8 @@ export const STORAGE_SOFTWARE_COLUMN_DEFS: ColumnDef<StorageSoftwareGroup>[] = [
       <StatusCell
         status={row.original.status}
         label={`${row.original.software} for this session`}
-        pathPrefixes={[row.original.pathPrefix]}
+        pathPrefixes={row.original.decisionPrefixes}
+        hiddenRunCount={row.original.hiddenRunCount}
         totalSizeDisplay={row.original.totalSizeDisplay}
         directoryCount={row.original.directoryCount}
         pathPrefix={row.original.pathPrefix}
