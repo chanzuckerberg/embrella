@@ -865,10 +865,7 @@ deployv2 stage envfile branch tag="latest":
       export GIT_SSH_COMMAND='ssh -i ~/.ssh/umbrella_deployment -o IdentitiesOnly=yes' && \
       git fetch origin {{branch}} && git checkout -B {{branch}} FETCH_HEAD && \
       (podman network inspect embrella >/dev/null 2>&1 || podman network create embrella) && \
-      GHCR_USER=\$(grep -E '^GHCR_USER=' .env.$ENVNAME | tail -1 | cut -d= -f2- | tr -d '\"' | tr -d \"'\"); \
-      GHCR_TOKEN=\$(grep -E '^GHCR_TOKEN=' .env.$ENVNAME | tail -1 | cut -d= -f2- | tr -d '\"' | tr -d \"'\"); \
-      if [[ -z \"\$GHCR_USER\" || -z \"\$GHCR_TOKEN\" ]]; then echo '  ✗ GHCR_USER/GHCR_TOKEN not set in .env.$ENVNAME (need a PAT with read:packages)'; exit 1; fi; \
-      echo \"\$GHCR_TOKEN\" | podman login ghcr.io -u \"\$GHCR_USER\" --password-stdin && \
+      (podman logout ghcr.io >/dev/null 2>&1 || true) && \
       export IMAGE_REGISTRY=ghcr.io/chanzuckerberg/embrella IMAGE_TAG={{tag}} && \
       echo \"Pulling images at tag '{{tag}}' (reporting digest + build time per service):\" && \
       for svc in backend frontend db; do \
