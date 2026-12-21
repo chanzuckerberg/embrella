@@ -1,6 +1,7 @@
 import { formatBytes } from '@app/common/utils/format';
 
 import { StorageRunRow, StorageSessionData, StorageSoftwareGroup, StorageStatus } from '../types';
+import { decisionPrefixes, hiddenRunCount } from './decisionPrefixes';
 
 /**
  * One status for a parent from its children's.
@@ -36,6 +37,8 @@ export function groupRunsBySoftware(data: StorageSessionData): StorageSoftwareGr
         id: `storagesoftware-${data.sessionName}-${software}`,
         software,
         pathPrefix: runs[0].softwarePathPrefix,
+        decisionPrefixes: decisionPrefixes(runs, data.hiddenRunsBySoftware),
+        hiddenRunCount: hiddenRunCount(runs, data.hiddenRunsBySoftware),
         runCount: runs.filter((run) => run.run.name !== '(session root)').length,
         directoryCount: runs.reduce((sum, run) => sum + run.directoryCount, 0),
         fileCount: runs.reduce((sum, run) => sum + run.fileCount, 0),

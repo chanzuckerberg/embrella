@@ -37,6 +37,7 @@ function session(runs: StorageRunRow[]): StorageSessionData {
     totalSizeDisplay: '',
     lastModified: null,
     status: 'unset',
+    hiddenRunsBySoftware: {},
     runs,
   };
 }
