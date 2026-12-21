@@ -66,6 +66,15 @@ export const StatusActionMenu = ({ anchor, target, onClose, onChoose }: StatusAc
         </MenuItem>
       )}
 
+      {!!target?.hiddenRunCount && (
+        // Filters hide runs here; the decision lands on the shown runs only
+        <MenuItem disabled sx={{ opacity: 1, maxWidth: 320, whiteSpace: 'normal' }}>
+          <Typography variant="caption" color="text.secondary">
+            Applies to shown runs only. {target.hiddenRunCount} hidden by filters stay unchanged.
+          </Typography>
+        </MenuItem>
+      )}
+
       {CHOICES.map((status) => (
         <MenuItem
           key={status}

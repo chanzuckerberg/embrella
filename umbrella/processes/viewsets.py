@@ -5,7 +5,7 @@ DRF ViewSets for the processes app.
   Explorer. Reads the materialized StorageRunSummary tree
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from django.db import transaction
 from django.db.models import Count, Max, Min, Q, Sum
@@ -224,6 +224,15 @@ class StorageSessionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             .select_related("proc_run")
             .order_by("software", "run_name")
         )
+        # Unfiltered leaf counts per software folder: a decision on a folder covers runs the filters hide
+        leaf_totals = {
+            (session, software): total
+            for session, software, total in self._leaf_queryset()
+            .filter(session_name__in=session_names)
+            .values_list("session_name", "software")
+            .annotate(total=Count("id"))
+        }
+
         decisions = decisions_for(self._cluster())
         # e.g. cdpp run007 "uses aretomo3/run001": warns before a linked run is marked Delete
         links = links_for(leaf.proc_run_id for leaf in leaves)
@@ -260,10 +269,28 @@ class StorageSessionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
                     "total_size_bytes": row["total_size_bytes_sum"],
                     "last_modified": row["last_modified"],
                     "status": rollup_status(leaf.status for leaf in runs),
+                    "hidden_runs_by_software": self._hidden_runs(row["session_name"], runs, leaf_totals),
                     "runs": runs,
                 },
             )
         return rows
+
+    @staticmethod
+    def _hidden_runs(session_name, runs, leaf_totals):
+        """
+        Leaves the filters hide, per software folder shown on the row.
+
+        Folders with nothing shown are skipped: no row can write a decision to them.
+
+        e.g. owner=alice on a session where bob has aretomo3/run002 -> {"aretomo3": 1}
+        """
+        shown = Counter(leaf.software for leaf in runs)
+        hidden = {}
+        for (session, software), total in leaf_totals.items():
+            if session != session_name or not shown[software] or total == shown[software]:
+                continue
+            hidden[software] = total - shown[software]
+        return hidden
 
     def _survey_block(self):
         """Which snapshot the numbers came from, so the UI can say 'as of ...'."""

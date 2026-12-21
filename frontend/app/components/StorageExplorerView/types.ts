@@ -56,6 +56,8 @@ export interface DecisionTarget {
   directoryCount: number;
   /** Set when the current status came from an ancestor rather than this row. */
   inheritedFrom?: string | null;
+  /** Runs the filters hide that this decision deliberately leaves out. */
+  hiddenRunCount?: number;
 }
 
 export interface StorageSessionData {
@@ -78,6 +80,8 @@ export interface StorageSessionData {
   totalSizeDisplay: string;
   lastModified: string | null;
   status: StorageStatus;
+  /** Runs the filters hide, per shown software folder, e.g. `{ aretomo3: 1 }`. Empty when unfiltered. */
+  hiddenRunsBySoftware: Record<string, number>;
   runs: StorageRunRow[];
 }
 
@@ -88,6 +92,9 @@ export interface StorageSoftwareGroup {
   id: string;
   software: string;
   pathPrefix: string;
+  /** Where a decision on this folder is written; per run when filters hide some. */
+  decisionPrefixes: string[];
+  hiddenRunCount: number;
   runCount: number;
   directoryCount: number;
   fileCount: number;
