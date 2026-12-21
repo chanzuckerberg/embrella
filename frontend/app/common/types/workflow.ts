@@ -312,6 +312,14 @@ export interface Cluster {
 }
 
 /**
+ * Context provided to an additionalSections render function
+ */
+export interface SectionContext {
+  /** Open the field's parameter group, scroll to the field and focus it, e.g. revealField('tilt_offset_value') */
+  revealField: (name: string) => void;
+}
+
+/**
  * Props for WorkflowLaunchForm base component
  */
 export interface WorkflowLaunchFormProps {
@@ -324,7 +332,7 @@ export interface WorkflowLaunchFormProps {
   sessionSelectionConfig?: SessionSelectionConfig;
   // Extensibility hooks
   customFields?: Record<string, React.ComponentType<FormFieldConfig>>;
-  additionalSections?: React.ReactNode[];
+  additionalSections?: React.ReactNode[] | ((context: SectionContext) => React.ReactNode);
   /**
    * Render function for header actions (e.g., "Import from CLI" button).
    * Receives context with parameters state and setter to allow external parameter manipulation.

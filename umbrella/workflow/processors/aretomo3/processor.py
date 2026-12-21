@@ -40,7 +40,7 @@ class AreTomo3Processor(BaseProcessor):
 
     name = "aretomo3"
     display_name = "AreTomo3"
-    version = "2.3.7"
+    version = "2.3.8"
     task_name = "tomographic_reconstruction"
 
     def _schema_default(self, key: str) -> Any:
@@ -156,11 +156,24 @@ class AreTomo3Processor(BaseProcessor):
         tilt_axis_refine = params.get("tilt_axis_refine", 1)
         return f"{tilt_axis} {tilt_axis_refine}"
 
+    def _format_cli_tilt_cor_with_offset(self, value: Any, params: Dict[str, Any]) -> str:
+        """
+        Combine tilt_offset mode and optional tilt_offset_value into one -TiltCor argument.
+
+        Example: mode=1 → "1"; mode=1, offset=18.0 → "1 18"
+        """
+        # AreTomo3 treats offset 0 as "not given" and uses the measured value
+        offset = params.get("tilt_offset_value")
+        if not offset:
+            return f"{value}"
+
+        return f"{value} {float(offset):g}"
+
     def _format_cli_boolean_to_int(self, value: Any, params: Dict[str, Any]) -> str:
         """
         Convert boolean value to integer string for CLI.
 
-        Used for parameters like tilt_offset and denoise_training.
+        Used for parameters like denoise_training.
         Example: True → "1", False → "0"
         """
         if value:

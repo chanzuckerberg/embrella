@@ -190,18 +190,37 @@ properties:
     x-cli-default: 1 # CLI default is 1, our form default is 4
 
   tilt_offset:
-    type: boolean
+    type: integer
     title: Tilt Offset Correction
-    description: Enable correction of alpha tilt offset
-    default: false
+    description: Alpha tilt offset correction (-1=off; 0=measure, alignment only; 1=measure, alignment and reconstruction)
+    enum: [-1, 0, 1]
+    default: 0
     x-parameter-group: alignment
     x-bash-var: tilt_cor
     x-bash-format: unquoted
     x-bash-type: number
     x-bash-skip: false
     x-cli-flag: '-TiltCor'
-    x-cli-format: boolean_to_int
-    x-cli-default: false
+    x-cli-format: tilt_cor_with_offset
+    # Always emitted: a manual offset must still be sent when mode equals the CLI default (0)
+    x-cli-always-include: true
+    x-cli-composite:
+      - tilt_offset
+      - tilt_offset_value
+
+  tilt_offset_value:
+    type: number
+    title: Tilt Offset (°)
+    description: Manual tilt offset in degrees; replaces the measured value (0=use measured)
+    default: 0
+    x-parameter-group: alignment
+    x-bash-var: tilt_cor_offset
+    x-bash-format: unquoted
+    x-bash-type: number
+    x-bash-skip: false
+    x-cli-flag: null
+    x-cli-format: null
+    x-cli-composite: true
 
   thickness_measure:
     type: integer
