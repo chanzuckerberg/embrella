@@ -95,6 +95,25 @@ http {
             proxy_read_timeout 1h;
         }
 
+        # ===== GRAFANA MONITOR TOOL =====
+        location = /tools/monitor {
+            return 301 /tools/monitor/;
+        }
+
+        location /tools/monitor/ {
+            set $upstream_monitor grafana;
+            rewrite ^/tools/monitor/(.*)$ /$1 break;
+            proxy_pass http://$upstream_monitor:3000;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade           $http_upgrade;
+            proxy_set_header Connection        'upgrade';
+            proxy_set_header Host              $host;
+            proxy_set_header X-Real-IP         $remote_addr;
+            proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_cache_bypass $http_upgrade;
+        }
+
         # ===== NOTEBOOK TOOL =====
         location = /tools/notebook {
             return 301 /tools/notebook/;
