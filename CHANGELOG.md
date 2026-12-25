@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.2.0](https://github.com/chanzuckerberg/embrella/compare/v1.1.0...v1.2.0) (2026-12-25)
+
+
+### Features
+
+* aretomo 2.3.8 ([#1558](https://github.com/chanzuckerberg/embrella/issues/1558)) ([f74b6a5](https://github.com/chanzuckerberg/embrella/commit/f74b6a59bac1239d19e4ca1e2d9d76617ea6eed0))
+* host grafana tool ([#1560](https://github.com/chanzuckerberg/embrella/issues/1560)) ([a4c1bc4](https://github.com/chanzuckerberg/embrella/commit/a4c1bc4c3307a7765b51504b087290e7edfbaee1))
+* storage explorer export and handle hidden filtered runs ([#1557](https://github.com/chanzuckerberg/embrella/issues/1557)) ([ac1b84b](https://github.com/chanzuckerberg/embrella/commit/ac1b84bb6801deb59fac9e8b13ae784094bf950e))
+
+
+### Misc
+
+* bump chanzuckerberg/github-actions from 6.43.0 to 6.43.1 ([#1549](https://github.com/chanzuckerberg/embrella/issues/1549)) ([c43b095](https://github.com/chanzuckerberg/embrella/commit/c43b0959049385d3efea37a2a525602248d21d50))
+* bump chanzuckerberg/github-actions from 6.43.1 to 6.43.2 ([#1555](https://github.com/chanzuckerberg/embrella/issues/1555)) ([4947936](https://github.com/chanzuckerberg/embrella/commit/494793661e4dbcbcd3ca0eda9ec65484ecd3f860))
+* bump chanzuckerberg/github-actions from 6.43.2 to 6.44.0 ([#1564](https://github.com/chanzuckerberg/embrella/issues/1564)) ([7f5d82b](https://github.com/chanzuckerberg/embrella/commit/7f5d82be199578e436421eea312a0d2ca4ef1556))
+* bump chanzuckerberg/github-actions from 6.44.0 to 6.44.1 ([#1569](https://github.com/chanzuckerberg/embrella/issues/1569)) ([4fae1b0](https://github.com/chanzuckerberg/embrella/commit/4fae1b0730fa89962968c7dd575f0b795fd870e0))
+* bump chanzuckerberg/github-actions/.github/workflows/argus-builder-dispatch.yaml from 6.43.0 to 6.43.1 ([#1548](https://github.com/chanzuckerberg/embrella/issues/1548)) ([59392e6](https://github.com/chanzuckerberg/embrella/commit/59392e63cca7681aae9681eba0c2c371984d9d8e))
+* bump chanzuckerberg/github-actions/.github/workflows/argus-builder-dispatch.yaml from 6.43.1 to 6.43.2 ([#1554](https://github.com/chanzuckerberg/embrella/issues/1554)) ([a8792de](https://github.com/chanzuckerberg/embrella/commit/a8792de7b9bc9e3634f89dee35827da9a653f252))
+* bump chanzuckerberg/github-actions/.github/workflows/argus-builder-dispatch.yaml from 6.43.2 to 6.44.0 ([#1565](https://github.com/chanzuckerberg/embrella/issues/1565)) ([d84b739](https://github.com/chanzuckerberg/embrella/commit/d84b739b1b0c6e74f2fecf764059aaf07d2ae516))
+* bump chanzuckerberg/github-actions/.github/workflows/argus-builder-dispatch.yaml from 6.44.0 to 6.44.1 ([#1568](https://github.com/chanzuckerberg/embrella/issues/1568)) ([a5a5479](https://github.com/chanzuckerberg/embrella/commit/a5a547938cb6d7d07feefe01aee56fb0749f0ff2))
+* bump django from 5.2.17 to 5.2.20 ([#1553](https://github.com/chanzuckerberg/embrella/issues/1553)) ([b7917ed](https://github.com/chanzuckerberg/embrella/commit/b7917ed500a8c5aa181c95f2ca0e8be22b03a165))
+* bump http-cache-semantics from 4.2.0 to 4.3.0 in /frontend ([#1562](https://github.com/chanzuckerberg/embrella/issues/1562)) ([d12b362](https://github.com/chanzuckerberg/embrella/commit/d12b3622f9e81bd104a605ab6c6beae5d00c9c9e))
+* bump numcodecs from 0.16.5 to 0.16.6 ([#1561](https://github.com/chanzuckerberg/embrella/issues/1561)) ([d7558d4](https://github.com/chanzuckerberg/embrella/commit/d7558d40f91aba92dfaa5f18cd99b2394f9e64ee))
+* bump semver from 6.3.1 to 6.3.2 in /frontend ([#1563](https://github.com/chanzuckerberg/embrella/issues/1563)) ([395e4c9](https://github.com/chanzuckerberg/embrella/commit/395e4c9aab6d312c1b195797594f338fa2062e16))
+* bump sqlparse from 0.6.0 to 0.6.1 ([#1567](https://github.com/chanzuckerberg/embrella/issues/1567)) ([ce6f249](https://github.com/chanzuckerberg/embrella/commit/ce6f2498c3859ca4073e9c72116af80ec50b50e5))
+* update 'stack' helm chart version for embrella staging ([#1551](https://github.com/chanzuckerberg/embrella/issues/1551)) ([f367ed1](https://github.com/chanzuckerberg/embrella/commit/f367ed1cb2bd3d3b46d997996cc11a20db44405e))
+* update 'stack' helm chart version for embrella staging ([#1552](https://github.com/chanzuckerberg/embrella/issues/1552)) ([ed06386](https://github.com/chanzuckerberg/embrella/commit/ed06386cd84ef2200468b76b754ac69c4cf86e71))
+* update 'stack' helm chart version for embrella staging ([#1556](https://github.com/chanzuckerberg/embrella/issues/1556)) ([c8ff894](https://github.com/chanzuckerberg/embrella/commit/c8ff8945eb71d7de648d666feb487d3bd9aa5d71))
+
 ## [1.1.0](https://github.com/chanzuckerberg/embrella/compare/v1.0.0...v1.1.0) (2026-12-04)
 
 
